@@ -1,0 +1,95 @@
+import { Cormorant_Garamond, Plus_Jakarta_Sans } from "next/font/google";
+import Image from "next/image";
+import { siteConfig } from "@/config/site";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import FloatingWhatsApp from "@/components/FloatingWhatsApp";
+import "./globals.css";
+
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-cormorant",
+  display: "swap",
+});
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-jakarta",
+  display: "swap",
+});
+
+export const metadata = {
+  title: {
+    default: `${siteConfig.businessName} | ${siteConfig.tagline}`,
+    template: `%s | ${siteConfig.businessName}`,
+  },
+  description: siteConfig.description,
+  keywords: [
+    "Karnataka Wedding Tambula",
+    "Thambulam Decor",
+    "Bagina Trays",
+    "Mysore Silk Thambulam",
+    "Wedding Return Gifts Bengaluru",
+    "Seemantha & Nischitartha",
+    "Dhavitara Beauty of Tradition",
+  ],
+  openGraph: {
+    title: `${siteConfig.businessName} | ${siteConfig.tagline}`,
+    description: siteConfig.description,
+    type: "website",
+    locale: "en_IN",
+  },
+};
+
+export default function RootLayout({ children }) {
+  return (
+    <html
+      lang="en"
+      className={`${cormorant.variable} ${jakarta.variable} scroll-smooth`}
+    >
+      <body className="relative min-h-screen bg-ivory text-ink selection:bg-blush-200 selection:text-maroon-900">
+        {/* Global Traditional Thambulam Watercolor Backdrop */}
+        <div
+          className="fixed inset-0 h-[100dvh] w-full z-0 pointer-events-none overflow-hidden bg-ivory transform-gpu"
+          aria-hidden="true"
+        >
+          {/* Desktop / Landscape Backdrop (preserved unchanged) */}
+          <div className="hidden lg:block absolute inset-0">
+            <Image
+              src="/images/backgrounds/Elegant Indian Wedding Floral Frame.png"
+              alt=""
+              fill
+              priority
+              sizes="100vw"
+              className="object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(255,253,249,0.55)_0%,rgba(255,253,249,0.18)_65%,rgba(255,253,249,0.05)_100%)]" />
+          </div>
+
+          {/* Mobile & Portrait Tablet Backdrop (dedicated 9:16 portrait temple & floral illustration) */}
+          <div className="block lg:hidden absolute inset-0 bg-ivory">
+            <Image
+              src="/images/backgrounds/Elegant Indian Temple Wedding Floral Background.png"
+              alt=""
+              fill
+              priority
+              sizes="100vw"
+              className="object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(255,253,249,0.55)_0%,rgba(255,253,249,0.22)_68%,rgba(255,253,249,0.06)_100%)]" />
+          </div>
+        </div>
+
+        <div className="relative z-10 min-h-screen flex flex-col">
+          <Navbar />
+          <main className="flex-1">{children}</main>
+          <Footer />
+        </div>
+        <FloatingWhatsApp />
+      </body>
+    </html>
+  );
+}

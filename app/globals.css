@@ -1,0 +1,168 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ivory: #fffdf9;
+  --color-cream: #faf6ee;
+  --color-cream-dark: #f2eadc;
+  --color-gold-50: #fcf8eb;
+  --color-gold-100: #f6eccb;
+  --color-gold-300: #dfbe6f;
+  --color-gold-500: #c59b3b;
+  --color-gold-600: #a87e25;
+  --color-gold-700: #876319;
+  --color-maroon-950: #3a0912;
+  --color-maroon-900: #4d0d19;
+  --color-maroon-800: #6b1424;
+  --color-maroon-700: #861d30;
+  --color-blush-50: #fdf5f6;
+  --color-blush-100: #f8e4e8;
+  --color-blush-200: #efc8cf;
+  --color-ink: #2b181a;
+  --color-ink-muted: #654e51;
+  --color-sand-border: #e7dac4;
+}
+
+@theme inline {
+  --font-serif: var(--font-cormorant), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Hide scrollbars cleanly on horizontal mobile filter strips */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Subtle traditional temple/kolam dot backdrop texture */
+.bg-kolam-pattern {
+  background-image: radial-gradient(
+      rgba(197, 155, 59, 0.14) 1px,
+      transparent 1px
+    ),
+    radial-gradient(rgba(107, 20, 36, 0.05) 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
+}
+
+/* Elegant gold gradient hairline */
+.gold-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(197, 155, 59, 0.45) 25%,
+    rgba(197, 155, 59, 0.9) 50%,
+    rgba(197, 155, 59, 0.45) 75%,
+    transparent 100%
+  );
+}
+
+/* Shimmer loading animation for images */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    #f5eee1 25%,
+    #fcf8ef 50%,
+    #f5eee1 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s infinite linear;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeInUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Tom Select luxury ivory/gold/maroon theme */
+.ts-wrapper.single .ts-control {
+  background-color: rgba(250, 246, 238, 0.65);
+  border: 1px solid var(--color-sand-border);
+  border-radius: 0.75rem;
+  padding: 0.625rem 2.25rem 0.625rem 1rem;
+  font-size: 0.875rem;
+  color: var(--color-ink);
+  box-shadow: none;
+  min-height: 42px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ts-wrapper.single.focus .ts-control {
+  border-color: var(--color-gold-500);
+  box-shadow: 0 0 0 2px rgba(197, 155, 59, 0.2);
+  background-color: var(--color-ivory);
+}
+
+.ts-wrapper.single .ts-control::after {
+  border-color: var(--color-maroon-800) transparent transparent transparent;
+  right: 14px;
+}
+
+.ts-wrapper.single.dropdown-active .ts-control::after {
+  border-color: transparent transparent var(--color-maroon-800) transparent;
+}
+
+.ts-dropdown {
+  background-color: var(--color-ivory);
+  border: 1px solid var(--color-gold-300);
+  border-radius: 0.875rem;
+  box-shadow: 0 14px 36px rgba(77, 13, 25, 0.12);
+  margin-top: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: 0.875rem;
+  z-index: 50;
+}
+
+.ts-dropdown .option,
+.ts-dropdown .create,
+.ts-dropdown .no-results {
+  padding: 0.625rem 1rem;
+  color: var(--color-ink);
+}
+
+.ts-dropdown .option:hover,
+.ts-dropdown .active,
+.ts-dropdown .create.active {
+  background-color: var(--color-blush-50);
+  color: var(--color-maroon-900);
+}
+
+.ts-dropdown .option.selected {
+  background-color: var(--color-gold-50);
+  color: var(--color-maroon-900);
+  font-weight: 600;
+}

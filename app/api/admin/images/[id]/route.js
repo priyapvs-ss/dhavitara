@@ -1,0 +1,226 @@
+import { NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { getAdminSession } from "@/lib/auth";
+import { inferMainCollection, MAIN_COLLECTION_KEYS } from "@/data/gallery";
+import {
+  CLOUDINARY_CACHE_TAG,
+  getCloudinaryConfigStatus,
+  getCloudinaryStore,
+  sanitizeProductId,
+} from "@/lib/cloudinary";
+
+export const dynamic = "force-dynamic";
+
+function revalidateAllViews() {
+  revalidateTag(CLOUDINARY_CACHE_TAG);
+  revalidatePath("/");
+  revalidatePath("/gallery");
+  revalidatePath("/thambulam");
+  revalidatePath("/jewellery");
+  revalidatePath("/admin");
+}
+
+function resolveTargetIds(routeId, candidateIds) {
+  const rawList =
+    Array.isArray(candidateIds) && candidateIds.length > 0
+      ? candidateIds
+      : [routeId];
+  const unique = [...new Set(rawList.map((v) => String(v || "").trim()).filter(Boolean))];
+  if (unique.length === 0 || unique.some((v) => !v.startsWith("cld-"))) {
+    return null;
+  }
+  return unique;
+}
+
+export async function PATCH(request, context) {
+  try {
+    const session = await getAdminSession();
+    if (!session) {
+      return NextResponse.json(
+        { error: "Unauthorized. Please log in as admin." },
+        { status: 401 }
+      );
+    }
+
+    const cloudStatus = getCloudinaryConfigStatus();
+    if (!cloudStatus.configured) {
+      return NextResponse.json(
+        {
+          error: `Cloudinary is not configured. Missing: ${cloudStatus.missing.join(", ")}`,
+        },
+        { status: 500 }
+      );
+    }
+
+    const { id } = await context.params;
+    const body = await request.json().catch(() => ({}));
+    const rawMainCollection = String(body.mainCollection || "").trim();
+    const name = String(body.name || "").trim();
+    const category = String(body.category || "").trim();
+    const price = body.price ? String(body.price).trim() : "";
+    const description = String(body.description || "").trim();
+    const tag = String(body.tag || "").trim();
+    const featured = Boolean(body.featured);
+    const uploadedAt = body.uploadedAt ? String(body.uploadedAt).trim() : null;
+    const productId = sanitizeProductId(body.productId) || sanitizeProductId(id);
+
+    const photoEntries =
+      Array.isArray(body.photos) && body.photos.length > 0
+        ? body.photos
+        : null;
+    const targetIds = resolveTargetIds(
+      id,
+      photoEntries ? photoEntries.map((p) => p.publicId) : body.publicIds
+    );
+
+    if (!targetIds) {
+      return NextResponse.json(
+        { error: "Invalid or non-editable image ID." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      rawMainCollection &&
+      rawMainCollection !== MAIN_COLLECTION_KEYS.THAMBULAM &&
+      rawMainCollection !== MAIN_COLLECTION_KEYS.JEWELLERY
+    ) {
+      return NextResponse.json(
+        { error: "Please select a valid main collection." },
+        { status: 400 }
+      );
+    }
+
+    if (!name) {
+      return NextResponse.json(
+        { error: "Product or design name is required." },
+        { status: 400 }
+      );
+    }
+    if (!category || category.toLowerCase() === "all") {
+      return NextResponse.json(
+        { error: "Please select or enter a valid subcategory." },
+        { status: 400 }
+      );
+    }
+
+    const mainCollection = inferMainCollection(category, rawMainCollection);
+    const store = getCloudinaryStore();
+
+    const updatedItems = [];
+    for (let idx = 0; idx < targetIds.length; idx++) {
+      const targetPublicId = targetIds[idx];
+      const photoMeta = photoEntries?.find(
+        (p) => p.publicId === targetPublicId
+      );
+      const photoIndex =
+        photoMeta && Number.isFinite(Number(photoMeta.photoIndex))
+          ? Number(photoMeta.photoIndex)
+          : idx;
+
+      const updated = await store.updateImage(targetPublicId, {
+        productId,
+        photoIndex,
+        mainCollection,
+        name,
+        category,
+        price: price || null,
+        description,
+        tag: tag || "New Arrival",
+        featured,
+        uploadedAt: photoMeta?.uploadedAt || uploadedAt,
+      });
+
+      if (updated) {
+        updatedItems.push(updated);
+      }
+    }
+
+    if (updatedItems.length === 0) {
+      return NextResponse.json(
+        { error: "Image not found in Cloudinary." },
+        { status: 404 }
+      );
+    }
+
+    revalidateAllViews();
+    return NextResponse.json({
+      item: updatedItems[0],
+      items: updatedItems,
+      productId,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err?.message || "Failed to update image details." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request, context) {
+  try {
+    const session = await getAdminSession();
+    if (!session) {
+      return NextResponse.json(
+        { error: "Unauthorized. Please log in as admin." },
+        { status: 401 }
+      );
+    }
+
+    const cloudStatus = getCloudinaryConfigStatus();
+    if (!cloudStatus.configured) {
+      return NextResponse.json(
+        {
+          error: `Cloudinary is not configured. Missing: ${cloudStatus.missing.join(", ")}`,
+        },
+        { status: 500 }
+      );
+    }
+
+    const { id } = await context.params;
+    const queryIds = request.nextUrl?.searchParams?.get("publicIds");
+    const parsedQueryIds = queryIds
+      ? queryIds
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : null;
+    const body = await request.json().catch(() => null);
+    const targetIds = resolveTargetIds(
+      id,
+      parsedQueryIds || body?.publicIds
+    );
+
+    if (!targetIds) {
+      return NextResponse.json(
+        { error: "Invalid or non-deletable image ID." },
+        { status: 400 }
+      );
+    }
+
+    const store = getCloudinaryStore();
+    const deletedIds = [];
+
+    for (const targetId of targetIds) {
+      const deleted = await store.deleteImage(targetId);
+      if (deleted) {
+        deletedIds.push(targetId);
+      }
+    }
+
+    if (deletedIds.length === 0) {
+      return NextResponse.json(
+        { error: "Image not found in Cloudinary." },
+        { status: 404 }
+      );
+    }
+
+    revalidateAllViews();
+    return NextResponse.json({ deletedId: id, deletedIds });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err?.message || "Failed to delete image." },
+      { status: 500 }
+    );
+  }
+}
