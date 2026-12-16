@@ -53,7 +53,7 @@ export default function RootLayout({ children }) {
       className={`${cormorant.variable} ${jakarta.variable} scroll-smooth`}
     >
       <body className="relative min-h-screen bg-ivory text-ink selection:bg-blush-200 selection:text-maroon-900">
-        {/* Global Traditional Thambulam Watercolor Backdrop */}
+        {/* Global Traditional Thambulam Watercolor Backdrpop */}
         <div
           className="fixed inset-0 h-[100dvh] w-full z-0 pointer-events-none overflow-hidden bg-ivory transform-gpu"
           aria-hidden="true"
