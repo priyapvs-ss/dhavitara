@@ -258,6 +258,11 @@ export default function LightboxModal({
                 <Sparkles className="w-3 h-3 text-gold-600" aria-hidden="true" />
                 {item.category}
               </span>
+              {item.clothType && item.clothType !== item.category && (
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-maroon-900 bg-cream border border-sand-border px-2.5 py-1 rounded-full">
+                  Cloth: {item.clothType}
+                </span>
+              )}
               {item.tag && (
                 <span className="text-[11px] font-medium text-maroon-800 bg-blush-50 border border-blush-200 px-2.5 py-1 rounded-full">
                   {item.tag}

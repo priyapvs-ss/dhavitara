@@ -126,6 +126,11 @@ body {
   background-color: var(--color-ivory);
 }
 
+.ts-wrapper.single.ts-error .ts-control {
+  border-color: var(--color-maroon-800);
+  box-shadow: 0 0 0 2px rgba(122, 24, 41, 0.14);
+}
+
 .ts-wrapper.single .ts-control::after {
   border-color: var(--color-maroon-800) transparent transparent transparent;
   right: 14px;

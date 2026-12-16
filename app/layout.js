@@ -1,9 +1,11 @@
+import { Suspense } from "react";
 import { Cormorant_Garamond, Plus_Jakarta_Sans } from "next/font/google";
 import Image from "next/image";
 import { siteConfig } from "@/config/site";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
+import NavigationLoader from "@/components/NavigationLoader";
 import "./globals.css";
 
 const cormorant = Cormorant_Garamond({
@@ -69,17 +71,18 @@ export default function RootLayout({ children }) {
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(255,253,249,0.55)_0%,rgba(255,253,249,0.18)_65%,rgba(255,253,249,0.05)_100%)]" />
           </div>
 
-          {/* Mobile & Portrait Tablet Backdrop (dedicated 9:16 portrait temple & floral illustration) */}
-          <div className="block lg:hidden absolute inset-0 bg-ivory">
+          {/* Mobile & Portrait Tablet Backdrop (Elegant Indian Festive Ceremony Backdrop) */}
+          <div className="block lg:hidden absolute inset-0 bg-[#fdf6e4]">
             <Image
-              src="/images/backgrounds/Elegant Indian Temple Wedding Floral Background.png"
+              src="/images/backgrounds/Pastel Indian Wedding Temple Invitation.png"
               alt=""
               fill
               priority
+              unoptimized
               sizes="100vw"
-              className="object-cover object-center"
+              className="object-fill object-top md:object-cover md:object-center"
             />
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(255,253,249,0.55)_0%,rgba(255,253,249,0.22)_68%,rgba(255,253,249,0.06)_100%)]" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(255,253,249,0.28)_0%,rgba(255,253,249,0.08)_65%,transparent_100%)]" />
           </div>
         </div>
 
@@ -89,6 +92,9 @@ export default function RootLayout({ children }) {
           <Footer />
         </div>
         <FloatingWhatsApp />
+        <Suspense fallback={null}>
+          <NavigationLoader />
+        </Suspense>
       </body>
     </html>
   );

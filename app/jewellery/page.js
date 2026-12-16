@@ -19,7 +19,6 @@ export default async function JewelleryPage() {
       eyebrow="Heirloom Craftsmanship"
       title="Antique & Traditional Jewellery Collections"
       description="Discover close-up curated Antique Gold, Temple, Kemp Stone, and Lakshmi Jewellery — from regal Kasu Harams and Nakshi bangles to jhumkas, Netti Chutti head ornaments, and complete Karnataka bridal ensembles."
-      notice="Initial pieces marked 'Sample Display' illustrate curated styles; newly uploaded jewellery from Admin appears live here."
       items={items}
       categories={categories}
       categoriesByCollection={categoriesByCollection}

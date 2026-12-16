@@ -18,7 +18,7 @@ export default async function ThambulamPage() {
     <CollectionCatalogueView
       eyebrow="Karnataka Ceremonial Artistry"
       title="Thambulam & Traditional Wedding Collections"
-      description="Explore handcrafted Wedding Thambulam plates, Seer & Bagina arrangements, traditional gift trays, and auspicious return gifts styled with Mysore Silk, fresh Mysore Mallige, and antique brass."
+      description="Explore handcrafted Karnataka Wedding Thambulam plates, Tambula & Bagina arrangements, traditional gift trays, and auspicious return gifts styled with Mysore Silk, fresh Mysore Mallige, and antique brass."
       items={items}
       categories={categories}
       categoriesByCollection={categoriesByCollection}

@@ -1,7 +1,16 @@
 export const MAIN_COLLECTION_KEYS = {
   THAMBULAM: "Thambulam",
   JEWELLERY: "Antique Jewellery",
+  SAREES: "Sarees",
+  KURTA_SETS: "Kurta Sets",
 };
+
+export const VALID_MAIN_COLLECTIONS = [
+  MAIN_COLLECTION_KEYS.THAMBULAM,
+  MAIN_COLLECTION_KEYS.JEWELLERY,
+  MAIN_COLLECTION_KEYS.SAREES,
+  MAIN_COLLECTION_KEYS.KURTA_SETS,
+];
 
 export const THAMBULAM_CATEGORIES = [
   "Wedding Thambulam",
@@ -25,12 +34,80 @@ export const JEWELLERY_CATEGORIES = [
   "Karnataka Heritage Jewellery",
 ];
 
+export const SAREES_CATEGORIES = [
+  "Cotton Sarees",
+  "Handloom Cotton Sarees",
+  "Mysore Silk Sarees",
+  "Ilkal & Kasuti Sarees",
+  "Bridal Silk Sarees",
+  "Chanderi & Organza Sarees",
+  "Linen & Tissue Sarees",
+  "Festive Handloom Sarees",
+];
+
+export const KURTA_CATEGORIES = [
+  "Cotton Kurta Sets",
+  "Cotton Silk Kurta Sets",
+  "Chanderi & Organza Kurta Sets",
+  "Linen & Handloom Kurta Sets",
+  "Silk & Brocade Kurta Sets",
+  "Festive Kurta Sets",
+  "Anarkali & Ethnic Sets",
+  "Haldi & Mehendi Kurta Sets",
+];
+
+export const SAREES_CLOTH_TYPES = [
+  "Pure Cotton",
+  "Handloom Cotton",
+  "Mulmul Cotton",
+  "Mysore Silk",
+  "Pure Silk",
+  "Ilkal & Kasuti",
+  "Kanjeevaram Silk",
+  "Banarasi Silk",
+  "Chanderi Silk",
+  "Cotton Silk",
+  "Organza",
+  "Tissue Silk",
+  "Linen",
+  "Georgette",
+];
+
+export const KURTA_CLOTH_TYPES = [
+  "Pure Cotton",
+  "Mulmul Cotton",
+  "Handloom Cotton",
+  "Cotton Silk",
+  "Silk & Brocade",
+  "Chanderi Silk",
+  "Chanderi Cotton",
+  "Organza",
+  "Linen",
+  "Muslin Silk",
+  "Georgette",
+  "Rayon / Modal Blend",
+];
+
+export const CLOTH_TYPES_BY_COLLECTION = {
+  [MAIN_COLLECTION_KEYS.SAREES]: SAREES_CLOTH_TYPES,
+  [MAIN_COLLECTION_KEYS.KURTA_SETS]: KURTA_CLOTH_TYPES,
+};
+
+export function requiresClothType(mainCollection) {
+  return (
+    mainCollection === MAIN_COLLECTION_KEYS.SAREES ||
+    mainCollection === MAIN_COLLECTION_KEYS.KURTA_SETS
+  );
+}
+
 export const MAIN_COLLECTIONS = {
   [MAIN_COLLECTION_KEYS.THAMBULAM]: {
     key: MAIN_COLLECTION_KEYS.THAMBULAM,
     label: "Thambulam & Wedding Collections",
     shortLabel: "Thambulam",
+    cardTitle: "Thambulam Collection",
     href: "/thambulam",
+    coverImage: "/images/hero/hero-thambulam.jpg",
     subtitle: "Karnataka Tambula, Bagina & Ceremonial Trays",
     description:
       "Handcrafted wedding Thambulam plates, Seer & Bagina arrangements, traditional gift trays, and auspicious return gifts.",
@@ -40,11 +117,37 @@ export const MAIN_COLLECTIONS = {
     key: MAIN_COLLECTION_KEYS.JEWELLERY,
     label: "Antique & Traditional Jewellery",
     shortLabel: "Antique Jewellery",
+    cardTitle: "Antique Jewellery",
     href: "/jewellery",
+    coverImage: "/images/collections/jewellery/bridal-set.jpg",
     subtitle: "Temple, Kemp, Lakshmi & Bridal Heirlooms",
     description:
       "Close-up curated antique gold, Kemp stone, Lakshmi temple harams, Nakshi bangles, jhumkas, and Karnataka bridal sets.",
     categories: JEWELLERY_CATEGORIES,
+  },
+  [MAIN_COLLECTION_KEYS.SAREES]: {
+    key: MAIN_COLLECTION_KEYS.SAREES,
+    label: "Traditional & Bridal Sarees",
+    shortLabel: "Sarees",
+    cardTitle: "Sarees",
+    href: "/sarees",
+    coverImage: "/images/collections/sarees/sarees-cover.jpg",
+    subtitle: "Mysore Silk, Ilkal & Handloom Drapes",
+    description:
+      "Timeless Karnataka Mysore Silk, Ilkal Kasuti weaves, and bridal silk sarees curated for auspicious occasions.",
+    categories: SAREES_CATEGORIES,
+  },
+  [MAIN_COLLECTION_KEYS.KURTA_SETS]: {
+    key: MAIN_COLLECTION_KEYS.KURTA_SETS,
+    label: "Festive & Ethnic Kurta Sets",
+    shortLabel: "Kurta Sets",
+    cardTitle: "Kurta Sets",
+    href: "/kurta-sets",
+    coverImage: "/images/collections/kurta-sets/kurta-sets-cover.jpg",
+    subtitle: "Silk, Brocade & Celebratory Ensembles",
+    description:
+      "Graceful festive kurta sets, brocade ethnic silhouettes, and celebratory outfits crafted for weddings and rituals.",
+    categories: KURTA_CATEGORIES,
   },
 };
 
@@ -52,6 +155,8 @@ export const GALLERY_CATEGORIES = [
   "All",
   ...THAMBULAM_CATEGORIES,
   ...JEWELLERY_CATEGORIES,
+  ...SAREES_CATEGORIES,
+  ...KURTA_CATEGORIES,
 ];
 
 export const CATEGORY_DETAILS = {
@@ -59,6 +164,7 @@ export const CATEGORY_DETAILS = {
   "Wedding Thambulam": {
     mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
     slug: "wedding-thambulam",
+    coverImage: "/images/hero/hero-thambulam.jpg",
     subtitle: "Dhare Muhurta, Seer & Bagina Trays",
     description:
       "Mysore Silk, fragrant Mysore Mallige, and antique brass accents curated for grand Karnataka weddings.",
@@ -66,6 +172,7 @@ export const CATEGORY_DETAILS = {
   "Traditional Thambulam": {
     mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
     slug: "traditional-thambulam",
+    coverImage: "/images/collections/thambulam/traditional-thambulam.jpg",
     subtitle: "Veelyada Ele & Arishina-Kumkuma Sets",
     description:
       "Timeless Nakshi brass platters with betel leaves, areca nuts, turmeric roots, and sacred motifs.",
@@ -73,6 +180,7 @@ export const CATEGORY_DETAILS = {
   "Premium Thambulam": {
     mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
     slug: "premium-thambulam",
+    coverImage: "/images/collections/thambulam/premium-thambulam.jpg",
     subtitle: "Heirloom Silver & Mysore Palace Editions",
     description:
       "Carved German silver platters, velvet linings, and heritage keepsakes for revered elders and VIP guests.",
@@ -80,6 +188,7 @@ export const CATEGORY_DETAILS = {
   "Return Gifts": {
     mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
     slug: "return-gifts",
+    coverImage: "/images/collections/thambulam/return-gifts.jpg",
     subtitle: "Auspicious Bagina & Guest Keepsakes",
     description:
       "Ilkal brocade potli bags, artisanal brass deepas, and Mysore sandalwood gift hampers.",
@@ -87,6 +196,7 @@ export const CATEGORY_DETAILS = {
   "Traditional Gift Trays": {
     mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
     slug: "traditional-gift-trays",
+    coverImage: "/images/collections/thambulam/traditional-gift-trays.jpg",
     subtitle: "Ceremonial Silk & Dry Fruit Hampers",
     description:
       "Bespoke embroidered gift trays tailored for Varapuja, Odi-Akki, and auspicious family gifting.",
@@ -94,6 +204,7 @@ export const CATEGORY_DETAILS = {
   "Special Occasion Decorations": {
     mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
     slug: "special-occasion-decorations",
+    coverImage: "/images/collections/thambulam/special-occasions.jpg",
     subtitle: "Seemantha, Nischitartha & Gruhapravesha",
     description:
       "Custom festive trays adorned with green glass bangles, lotus blossoms, and auspicious Nanda Deepas.",
@@ -103,6 +214,7 @@ export const CATEGORY_DETAILS = {
   "Antique Gold Jewellery": {
     mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
     slug: "antique-gold-jewellery",
+    coverImage: "/images/collections/jewellery/kemp-choker.jpg",
     subtitle: "22k Matte Antique Finish",
     description:
       "Rich matte antique gold creations celebrating intricate granulation, filigree, and heritage artistry.",
@@ -110,6 +222,7 @@ export const CATEGORY_DETAILS = {
   "Temple Jewellery": {
     mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
     slug: "temple-jewellery",
+    coverImage: "/images/collections/jewellery/temple-haram.jpg",
     subtitle: "Sacred Nakshi & Gopuram Motifs",
     description:
       "Classical South Indian temple jewellery crafted with divine reliefs, peacocks, and heritage finish.",
@@ -117,6 +230,7 @@ export const CATEGORY_DETAILS = {
   "Traditional Necklaces & Harams": {
     mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
     slug: "traditional-necklaces-harams",
+    coverImage: "/images/collections/jewellery/temple-haram.jpg",
     subtitle: "Kasu Mala, Manga Mala & Long Harams",
     description:
       "Layered coin harams, mango-motif necklaces, and statement chokers designed for bridal grandeur.",
@@ -124,6 +238,7 @@ export const CATEGORY_DETAILS = {
   "Antique Bangles & Bracelets": {
     mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
     slug: "antique-bangles-bracelets",
+    coverImage: "/images/collections/jewellery/antique-bangles.jpg",
     subtitle: "Nakshi Kadas & Kemp Valayal",
     description:
       "Hand-carved antique gold kadas and stone-studded bangles with timeless temple motifs.",
@@ -131,6 +246,7 @@ export const CATEGORY_DETAILS = {
   "Jhumkas & Traditional Earrings": {
     mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
     slug: "jhumkas-traditional-earrings",
+    coverImage: "/images/collections/jewellery/lakshmi-jhumka.jpg",
     subtitle: "Temple Bells & Pearl Mattal",
     description:
       "Sculpted antique gold jhumkas paired with pearl-strung ear chains for effortless bridal grace.",
@@ -138,6 +254,7 @@ export const CATEGORY_DETAILS = {
   "Maang Tikka & Head Ornaments": {
     mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
     slug: "maang-tikka-head-ornaments",
+    coverImage: "/images/collections/jewellery/maang-tikka.jpg",
     subtitle: "Netti Chutti, Surya & Chandra",
     description:
       "Regal Karnataka bridal headpieces and temple hair ornaments studded with Kemp stones and pearls.",
@@ -145,6 +262,7 @@ export const CATEGORY_DETAILS = {
   "Kemp Stone Jewellery": {
     mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
     slug: "kemp-stone-jewellery",
+    coverImage: "/images/collections/jewellery/kemp-choker.jpg",
     subtitle: "Ruby & Emerald Cabochon Classics",
     description:
       "Authentic deep-red and emerald Kemp stones set in antique gold with delicate ghungroo drops.",
@@ -152,6 +270,7 @@ export const CATEGORY_DETAILS = {
   "Lakshmi Jewellery": {
     mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
     slug: "lakshmi-jewellery",
+    coverImage: "/images/collections/jewellery/temple-haram.jpg",
     subtitle: "Ashtalakshmi & Coin Treasures",
     description:
       "Auspicious Goddess Lakshmi embossed harams, pendants, and jhumkas symbolising prosperity.",
@@ -159,6 +278,7 @@ export const CATEGORY_DETAILS = {
   "Traditional Bridal Jewellery Sets": {
     mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
     slug: "traditional-bridal-jewellery-sets",
+    coverImage: "/images/collections/jewellery/bridal-set.jpg",
     subtitle: "Complete Muhurta Ensembles",
     description:
       "Coordinated bridal haram, choker, oddiyanam, jhumkas, and bangles styled for Karnataka weddings.",
@@ -166,25 +286,161 @@ export const CATEGORY_DETAILS = {
   "Karnataka Heritage Jewellery": {
     mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
     slug: "karnataka-heritage-jewellery",
+    coverImage: "/images/collections/jewellery/bridal-set.jpg",
     subtitle: "Mysore & Coastal Kannada Classics",
     description:
       "Signature Karnataka heirloom silhouettes inspired by Mysore royal courts and heritage temples.",
+  },
+
+  // C. Traditional & Bridal Sarees
+  "Cotton Sarees": {
+    mainCollection: MAIN_COLLECTION_KEYS.SAREES,
+    slug: "cotton-sarees",
+    coverImage: "/images/collections/sarees/sarees-cover.jpg",
+    subtitle: "Breathable Pure Cotton Weaves",
+    description:
+      "Graceful pure cotton sarees featuring traditional borders, temple motifs, and effortless all-day elegance.",
+  },
+  "Handloom Cotton Sarees": {
+    mainCollection: MAIN_COLLECTION_KEYS.SAREES,
+    slug: "handloom-cotton-sarees",
+    coverImage: "/images/collections/sarees/sarees-cover.jpg",
+    subtitle: "Artisanal Loomed Cotton Drapes",
+    description:
+      "Handwoven cotton sarees celebrating crisp craftsmanship, zari selvedges, and heritage motifs.",
+  },
+  "Mysore Silk Sarees": {
+    mainCollection: MAIN_COLLECTION_KEYS.SAREES,
+    slug: "mysore-silk-sarees",
+    coverImage: "/images/collections/sarees/sarees-cover.jpg",
+    subtitle: "Pure Zari & Heritage Borders",
+    description:
+      "Lustrous Mysore Silk sarees woven with classic gold zari borders for weddings and auspicious ceremonies.",
+  },
+  "Ilkal & Kasuti Sarees": {
+    mainCollection: MAIN_COLLECTION_KEYS.SAREES,
+    slug: "ilkal-kasuti-sarees",
+    coverImage: "/images/collections/sarees/sarees-cover.jpg",
+    subtitle: "North Karnataka Handloom Craft",
+    description:
+      "Authentic Ilkal and Kasuti embroidered weaves celebrating timeless Karnataka textile heritage.",
+  },
+  "Bridal Silk Sarees": {
+    mainCollection: MAIN_COLLECTION_KEYS.SAREES,
+    slug: "bridal-silk-sarees",
+    coverImage: "/images/collections/sarees/sarees-cover.jpg",
+    subtitle: "Muhurta & Reception Drapes",
+    description:
+      "Opulent bridal silk sarees paired seamlessly with Dhavitara antique temple jewellery.",
+  },
+  "Chanderi & Organza Sarees": {
+    mainCollection: MAIN_COLLECTION_KEYS.SAREES,
+    slug: "chanderi-organza-sarees",
+    coverImage: "/images/collections/sarees/sarees-cover.jpg",
+    subtitle: "Sheer Festive Shimmer & Zari",
+    description:
+      "Lightweight Chanderi silk and embroidered organza sarees designed for receptions and celebratory occasions.",
+  },
+  "Linen & Tissue Sarees": {
+    mainCollection: MAIN_COLLECTION_KEYS.SAREES,
+    slug: "linen-tissue-sarees",
+    coverImage: "/images/collections/sarees/sarees-cover.jpg",
+    subtitle: "Crisp Contemporary Heritage",
+    description:
+      "Refined pure linen and metallic tissue sarees blending breathable comfort with festive radiance.",
+  },
+  "Festive Handloom Sarees": {
+    mainCollection: MAIN_COLLECTION_KEYS.SAREES,
+    slug: "festive-handloom-sarees",
+    coverImage: "/images/collections/sarees/sarees-cover.jpg",
+    subtitle: "Graceful Celebration Weaves",
+    description:
+      "Lightweight handloom and cotton-silk drapes ideal for Seemantha, Nischitartha, and family festivities.",
+  },
+
+  // D. Festive & Ethnic Kurta Sets
+  "Cotton Kurta Sets": {
+    mainCollection: MAIN_COLLECTION_KEYS.KURTA_SETS,
+    slug: "cotton-kurta-sets",
+    coverImage: "/images/collections/kurta-sets/kurta-sets-cover.jpg",
+    subtitle: "Pure Cotton & Breathable Everyday Elegance",
+    description:
+      "Soft pure cotton and mulmul kurta sets accented with delicate prints, lace trims, and coordinated dupattas.",
+  },
+  "Cotton Silk Kurta Sets": {
+    mainCollection: MAIN_COLLECTION_KEYS.KURTA_SETS,
+    slug: "cotton-silk-kurta-sets",
+    coverImage: "/images/collections/kurta-sets/kurta-sets-cover.jpg",
+    subtitle: "Soft Luster & Ceremonial Comfort",
+    description:
+      "Cotton-silk kurta sets crafted with subtle sheen, antique gota work, and graceful silhouettes for pujas and gatherings.",
+  },
+  "Chanderi & Organza Kurta Sets": {
+    mainCollection: MAIN_COLLECTION_KEYS.KURTA_SETS,
+    slug: "chanderi-organza-kurta-sets",
+    coverImage: "/images/collections/kurta-sets/kurta-sets-cover.jpg",
+    subtitle: "Gossamer Weaves & Delicate Zari",
+    description:
+      "Airy Chanderi and organza kurta sets featuring handcrafted embroidery and scalloped dupattas.",
+  },
+  "Linen & Handloom Kurta Sets": {
+    mainCollection: MAIN_COLLECTION_KEYS.KURTA_SETS,
+    slug: "linen-handloom-kurta-sets",
+    coverImage: "/images/collections/kurta-sets/kurta-sets-cover.jpg",
+    subtitle: "Textured Artisanal Ensembles",
+    description:
+      "Earthy handloom and breathable linen kurta sets styled for timeless daytime festivities.",
+  },
+  "Festive Kurta Sets": {
+    mainCollection: MAIN_COLLECTION_KEYS.KURTA_SETS,
+    slug: "festive-kurta-sets",
+    coverImage: "/images/collections/kurta-sets/kurta-sets-cover.jpg",
+    subtitle: "Embroidered Ceremonial Ensembles",
+    description:
+      "Refined kurta sets adorned with antique zari accents and coordinated dupattas.",
+  },
+  "Silk & Brocade Kurta Sets": {
+    mainCollection: MAIN_COLLECTION_KEYS.KURTA_SETS,
+    slug: "silk-brocade-kurta-sets",
+    coverImage: "/images/collections/kurta-sets/kurta-sets-cover.jpg",
+    subtitle: "Rich Heritage Silhouettes",
+    description:
+      "Regal silk and brocade kurta ensembles tailored for pujas, engagements, and wedding festivities.",
+  },
+  "Anarkali & Ethnic Sets": {
+    mainCollection: MAIN_COLLECTION_KEYS.KURTA_SETS,
+    slug: "anarkali-ethnic-sets",
+    coverImage: "/images/collections/kurta-sets/kurta-sets-cover.jpg",
+    subtitle: "Flowing Traditional Grace",
+    description:
+      "Classic flared Anarkali and ethnic kurta sets crafted in cream, maroon, and antique gold tones.",
+  },
+  "Haldi & Mehendi Kurta Sets": {
+    mainCollection: MAIN_COLLECTION_KEYS.KURTA_SETS,
+    slug: "haldi-mehendi-kurta-sets",
+    coverImage: "/images/collections/kurta-sets/kurta-sets-cover.jpg",
+    subtitle: "Pre-Wedding Ceremony Outfits",
+    description:
+      "Vibrant, comfortable ethnic kurta sets curated for Haldi, Mehendi, and intimate family gatherings.",
   },
 };
 
 const JEWELLERY_CATEGORY_SET = new Set(
   JEWELLERY_CATEGORIES.map((c) => c.toLowerCase())
 );
+const SAREES_CATEGORY_SET = new Set(
+  SAREES_CATEGORIES.map((c) => c.toLowerCase())
+);
+const KURTA_CATEGORY_SET = new Set(
+  KURTA_CATEGORIES.map((c) => c.toLowerCase())
+);
 
 /**
- * Resolves the main collection ("Thambulam" or "Antique Jewellery")
+ * Resolves the main collection ("Thambulam", "Antique Jewellery", "Sarees", or "Kurta Sets")
  * from an explicit value or by matching the subcategory name.
  */
 export function inferMainCollection(category, explicitMainCollection) {
-  if (
-    explicitMainCollection === MAIN_COLLECTION_KEYS.JEWELLERY ||
-    explicitMainCollection === MAIN_COLLECTION_KEYS.THAMBULAM
-  ) {
+  if (VALID_MAIN_COLLECTIONS.includes(explicitMainCollection)) {
     return explicitMainCollection;
   }
 
@@ -202,245 +458,28 @@ export function inferMainCollection(category, explicitMainCollection) {
     return MAIN_COLLECTION_KEYS.JEWELLERY;
   }
 
+  if (
+    SAREES_CATEGORY_SET.has(normalizedCat) ||
+    normalizedCat.includes("saree") ||
+    normalizedCat.includes("ilkal") ||
+    normalizedCat.includes("mysore silk")
+  ) {
+    return MAIN_COLLECTION_KEYS.SAREES;
+  }
+
+  if (
+    KURTA_CATEGORY_SET.has(normalizedCat) ||
+    normalizedCat.includes("kurta") ||
+    normalizedCat.includes("anarkali")
+  ) {
+    return MAIN_COLLECTION_KEYS.KURTA_SETS;
+  }
+
   return MAIN_COLLECTION_KEYS.THAMBULAM;
 }
 
 /**
- * Master gallery dataset.
- * Local baseline images live under `public/images/`.
- * `price` is optional — omit or set to null to display "Price on Request".
- * `isSample: true` marks initial sample display items for the Antique Jewellery showcase.
+ * Static baseline products cleared so all products are managed freshly
+ * through the Admin Panel and Cloudinary storage.
  */
-export const galleryItems = [
-  // ==========================================
-  // A. Thambulam & Traditional Wedding Items
-  // ==========================================
-  {
-    id: "wed-01",
-    mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
-    name: "Wedding Thambulam Design 01",
-    category: "Wedding Thambulam",
-    price: "₹1,450 / set",
-    image: "/images/wedding-thambulam/wedding-thambulam-01.jpg",
-    alt: "Royal maroon and antique gold Mysore Silk bordered Karnataka wedding Tambula tray with painted coconut and veelyada ele betel leaves",
-    description:
-      "Mysore Silk maroon and antique gold bordered wedding platter styled with a hand-painted bridal kalasha coconut, neatly folded veelyada ele betel leaves, brass arishina-kumkuma bowls, and fresh Mysore Mallige buds.",
-    featured: true,
-    tag: "Bridal Favorite",
-    isSample: false,
-  },
-  {
-    id: "wed-02",
-    mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
-    name: "Wedding Thambulam Design 02",
-    category: "Wedding Thambulam",
-    price: "₹1,650 / set",
-    image: "/images/wedding-thambulam/wedding-thambulam-02.jpg",
-    alt: "Pastel pink and gold floral Karnataka Wedding Bagina Tambula platter with pearl-trimmed potli and lotus accents",
-    description:
-      "Soft blush pink and gold floral Bagina Tambula platter featuring lotus accents, a pearl-trimmed silk potli pouch, mirror-work coconut, and fragrant rose petals for Dhare Muhurta.",
-    featured: true,
-    tag: "Signature",
-    isSample: false,
-  },
-  {
-    id: "trad-01",
-    mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
-    name: "Traditional Thambulam Design 01",
-    category: "Traditional Thambulam",
-    price: "₹850 / set",
-    image: "/images/traditional-thambulam/traditional-thambulam-01.jpg",
-    alt: "Classic Karnataka Nakshi brass Tambula plate with fresh veelyada ele betel leaves, mango leaves, turmeric, and Mysore Mallige",
-    description:
-      "Authentic Karnataka Nakshi brass Tambula plate arranged with fresh veelyada ele betel leaves, adike areca nuts, whole turmeric roots, mango leaves, kumkuma box, and strung Mysore Mallige jasmine.",
-    featured: true,
-    tag: "Bestseller",
-    isSample: false,
-  },
-  {
-    id: "trad-02",
-    mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
-    name: "Traditional Thambulam Design 02",
-    category: "Traditional Thambulam",
-    price: "₹750 / set",
-    image: "/images/traditional-thambulam/traditional-thambulam-02.jpg",
-    alt: "Handwoven bamboo Morada Bagina and gold-bordered traditional Tambula basket set with turmeric coconut and brass deepa",
-    description:
-      "Handwoven bamboo Morada-inspired and gold-bordered Tambula basket set with an arishina-anointed sacred coconut, betel leaf fan arrangement, banana, and warm brass deepa.",
-    featured: false,
-    tag: "Classic Heritage",
-    isSample: false,
-  },
-  {
-    id: "prem-01",
-    mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
-    name: "Premium Thambulam Design 01",
-    category: "Premium Thambulam",
-    price: "₹2,400 / set",
-    image: "/images/premium-thambulam/premium-thambulam-01.jpg",
-    alt: "Carved German silver and antique gold Tambula platter with royal maroon velvet lining and peacock arishina-kumkuma bowls",
-    description:
-      "Carved German silver and antique gold Tambula platter lined with royal maroon velvet, complete with embossed peacock arishina-kumkuma bowls, pearl-beaded coconut cover, and saffron Mysore Silk wrap.",
-    featured: true,
-    tag: "Heirloom",
-    isSample: false,
-  },
-  {
-    id: "prem-02",
-    mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
-    name: "Premium Thambulam Design 02",
-    category: "Premium Thambulam",
-    price: null,
-    image: "/images/premium-thambulam/premium-thambulam-02.jpg",
-    alt: "Mysore Palace heritage inspired Tambula hamper tray with gold filigree border and crystal lotus deepa",
-    description:
-      "Opulent Mysore heritage inspired Tambula hamper tray framed with antique gold filigree, featuring a crystal-studded lotus deepa, Mysore Silk brocade potli, sandalwood, and fresh pink lotus buds.",
-    featured: true,
-    tag: "Royal Edition",
-    isSample: false,
-  },
-  {
-    id: "ret-01",
-    mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
-    name: "Return Gift Hamper Design 01",
-    category: "Return Gifts",
-    price: "₹650 / box",
-    image: "/images/return-gifts/return-gifts-01.jpg",
-    alt: "Curated Karnataka wedding return gift set with Ilkal brocade silk potli bags, engraved brass deepas, and ivory keepsake box",
-    description:
-      "Curated Maduve guest keepsake featuring Ilkal-inspired brocade silk potli bags in deep maroon and gold, miniature engraved brass deepas, and a custom gold-foiled ivory gift box.",
-    featured: true,
-    tag: "Guest Favorite",
-    isSample: false,
-  },
-  {
-    id: "ret-02",
-    mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
-    name: "Return Gift Hamper Design 02",
-    category: "Return Gifts",
-    price: "₹580 / hamper",
-    image: "/images/return-gifts/return-gifts-02.jpg",
-    alt: "Artisanal brass kumkuma bharani, Mysore sandalwood soap, and attar vial inside a pastel pink silk gift basket",
-    description:
-      "Artisanal brass kumkuma bharani paired with pure Mysore sandalwood soap and traditional attar inside a gold-trimmed woven jute and pastel pink silk gift hamper.",
-    featured: false,
-    tag: "Eco-Luxury",
-    isSample: false,
-  },
-  {
-    id: "spec-01",
-    mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
-    name: "Seemantha & Nischitartha Tambula 01",
-    category: "Special Occasion Decorations",
-    price: "₹1,250 / set",
-    image: "/images/special-occasion-decorations/special-occasion-01.jpg",
-    alt: "Karnataka Nischitartha and Seemantha Bale Shastra Tambula tray with green and gold glass bangles and jasmine garlands",
-    description:
-      "Auspicious Nischitartha and Seemantha Bale Shastra bangle tray adorned with green and gold glass bangles, arishina-painted coconut, Mysore Mallige garlands, and rose petals on cream silk.",
-    featured: false,
-    tag: "Seemantha Special",
-    isSample: false,
-  },
-  {
-    id: "spec-02",
-    mainCollection: MAIN_COLLECTION_KEYS.THAMBULAM,
-    name: "Gruhapravesha Uruli Tambula 02",
-    category: "Special Occasion Decorations",
-    price: null,
-    image: "/images/special-occasion-decorations/special-occasion-02.jpg",
-    alt: "Gruhapravesha auspicious Tambula uruli centerpiece with floating pink lotus blossoms and brass Nanda Deepa lamp",
-    description:
-      "Sacred Gruhapravesha centerpiece pairing a traditional brass uruli filled with floating pink lotus blossoms, a brass Nanda Deepa lamp, and decorated Rangoli Tambula platter.",
-    featured: false,
-    tag: "Housewarming",
-    isSample: false,
-  },
-
-  // ==========================================
-  // B. Antique & Traditional Jewellery (Sample Display Collection)
-  // ==========================================
-  {
-    id: "jew-sample-01",
-    mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
-    name: "Ashtalakshmi Kasu Haram (Sample)",
-    category: "Lakshmi Jewellery",
-    price: null,
-    image: "/images/antique-jewellery/temple-haram-01.jpg",
-    alt: "Close-up of antique gold Karnataka temple Lakshmi Kasu Mala haram necklace with fine gold granulation on cream Mysore silk",
-    description:
-      "Sample display piece showcasing a classic Karnataka Lakshmi Kasu Mala haram in matte antique gold with embossed temple coin motifs and delicate pearl drops.",
-    featured: true,
-    tag: "Sample Display",
-    isSample: true,
-  },
-  {
-    id: "jew-sample-02",
-    mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
-    name: "Mysore Kemp Stone Choker (Sample)",
-    category: "Kemp Stone Jewellery",
-    price: null,
-    image: "/images/antique-jewellery/kemp-choker-01.jpg",
-    alt: "Close-up of traditional ruby-red and emerald Kemp stone antique gold choker necklace with hanging gold ghungroo beads",
-    description:
-      "Sample display piece featuring cabochon ruby-red and emerald Kemp stones framed in antique gold filigree, finished with traditional pearl clusters and ghungroo beads.",
-    featured: true,
-    tag: "Sample Display",
-    isSample: true,
-  },
-  {
-    id: "jew-sample-03",
-    mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
-    name: "Temple Lakshmi Jhumkas & Mattal (Sample)",
-    category: "Jhumkas & Traditional Earrings",
-    price: null,
-    image: "/images/antique-jewellery/lakshmi-jhumka-01.jpg",
-    alt: "Close-up of antique gold temple Lakshmi Jhumka earrings with pearl-strung ear chains on cream silk",
-    description:
-      "Sample display piece highlighting sculpted Nakshi temple Lakshmi jhumkas paired with delicate pearl-studded ear chains and fine gold bell drops.",
-    featured: true,
-    tag: "Sample Display",
-    isSample: true,
-  },
-  {
-    id: "jew-sample-04",
-    mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
-    name: "Carved Nakshi Temple Bangles (Sample)",
-    category: "Antique Bangles & Bracelets",
-    price: null,
-    image: "/images/antique-jewellery/antique-bangles-01.jpg",
-    alt: "Close-up of carved antique gold Nakshi temple bangles and Kemp-studded kadas on cream and maroon silk",
-    description:
-      "Sample display piece displaying hand-carved peacock and Lakshmi Nakshi kadas in rich antique gold patina accented with ruby and green Kemp stones.",
-    featured: true,
-    tag: "Sample Display",
-    isSample: true,
-  },
-  {
-    id: "jew-sample-05",
-    mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
-    name: "Bridal Netti Chutti & Surya Chandra (Sample)",
-    category: "Maang Tikka & Head Ornaments",
-    price: null,
-    image: "/images/antique-jewellery/maang-tikka-01.jpg",
-    alt: "Close-up of traditional Karnataka bridal Kemp Maang Tikka Netti Chutti with Surya and Chandra ornaments",
-    description:
-      "Sample display piece of heritage Karnataka bridal head ornaments combining an intricate Kemp-studded Netti Chutti with classic Surya and Chandra hair accents.",
-    featured: true,
-    tag: "Sample Display",
-    isSample: true,
-  },
-  {
-    id: "jew-sample-06",
-    mainCollection: MAIN_COLLECTION_KEYS.JEWELLERY,
-    name: "Karnataka Bridal Heritage Ensemble (Sample)",
-    category: "Traditional Bridal Jewellery Sets",
-    price: null,
-    image: "/images/antique-jewellery/bridal-set-01.jpg",
-    alt: "Close-up of complete Karnataka bridal antique gold and temple jewellery set on deep maroon velvet",
-    description:
-      "Sample display piece illustrating a coordinated Muhurta bridal ensemble including temple haram, Kemp choker, jhumkas, carved kadas, and oddiyanam.",
-    featured: true,
-    tag: "Sample Display",
-    isSample: true,
-  },
-];
+export const galleryItems = [];

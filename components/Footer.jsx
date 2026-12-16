@@ -1,12 +1,8 @@
-import Link from "next/link";
 import { MapPin, Phone, Mail, Clock, MessageCircle } from "lucide-react";
 import BrandLogo from "./BrandLogo";
 import { siteConfig, getWhatsAppUrl } from "@/config/site";
-import { THAMBULAM_CATEGORIES, JEWELLERY_CATEGORIES } from "@/data/gallery";
 
 export default function Footer() {
-  const thambulamLinks = THAMBULAM_CATEGORIES.slice(0, 4);
-  const jewelleryLinks = JEWELLERY_CATEGORIES.slice(0, 4);
 
   return (
     <footer
@@ -17,14 +13,14 @@ export default function Footer() {
       <div className="gold-divider opacity-70" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-24 sm:py-16">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-12">
+        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-10 lg:gap-12">
           {/* Brand Column */}
           <div className="space-y-5">
             <BrandLogo variant="light" showTagline />
             <p className="text-sm leading-relaxed text-cream/75 max-w-xs">
               Celebrating Karnataka heritage with handcrafted Thambulam &amp;
-              Bagina decorations alongside curated Temple, Kemp, and Antique
-              Gold Jewellery collections.
+              Bagina decorations alongside Antique Jewellery, Mysore Silk
+              Sarees, and Festive Kurta Sets.
             </p>
             <a
               href={getWhatsAppUrl()}
@@ -35,88 +31,6 @@ export default function Footer() {
               <MessageCircle className="w-4 h-4" aria-hidden="true" />
               <span>WhatsApp Enquiry</span>
             </a>
-          </div>
-
-          {/* Quick Links */}
-          <div>
-            <h3 className="font-serif text-lg font-semibold text-gold-300 tracking-wide mb-4">
-              Explore Dhavitara
-            </h3>
-            <ul className="space-y-2.5 text-sm">
-              <li>
-                <Link
-                  href="/"
-                  className="text-cream/75 hover:text-gold-300 transition-colors"
-                >
-                  Home
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/thambulam"
-                  className="text-cream/75 hover:text-gold-300 transition-colors"
-                >
-                  Thambulam Collections
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/jewellery"
-                  className="text-cream/75 hover:text-gold-300 transition-colors"
-                >
-                  Antique Jewellery
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/gallery"
-                  className="text-cream/75 hover:text-gold-300 transition-colors"
-                >
-                  Full Catalogue
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/#about-us"
-                  className="text-cream/75 hover:text-gold-300 transition-colors"
-                >
-                  About Us
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Featured Categories */}
-          <div>
-            <h3 className="font-serif text-lg font-semibold text-gold-300 tracking-wide mb-4">
-              Signature Categories
-            </h3>
-            <div className="space-y-4">
-              <ul className="space-y-2 text-sm">
-                {thambulamLinks.map((category) => (
-                  <li key={category}>
-                    <Link
-                      href={`/thambulam?category=${encodeURIComponent(category)}`}
-                      className="text-cream/75 hover:text-gold-300 transition-colors"
-                    >
-                      {category}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              <ul className="space-y-2 text-sm pt-2 border-t border-gold-500/15">
-                {jewelleryLinks.map((category) => (
-                  <li key={category}>
-                    <Link
-                      href={`/jewellery?category=${encodeURIComponent(category)}`}
-                      className="text-cream/75 hover:text-gold-300 transition-colors"
-                    >
-                      {category}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
           </div>
 
           {/* Contact & Social */}

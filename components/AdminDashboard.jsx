@@ -22,9 +22,14 @@ import {
   Plus,
 } from "lucide-react";
 import {
+  CLOTH_TYPES_BY_COLLECTION,
   JEWELLERY_CATEGORIES,
+  KURTA_CATEGORIES,
   MAIN_COLLECTION_KEYS,
+  requiresClothType,
+  SAREES_CATEGORIES,
   THAMBULAM_CATEGORIES,
+  VALID_MAIN_COLLECTIONS,
 } from "@/data/gallery";
 import GalleryImage from "./GalleryImage";
 import TomSelectField from "./TomSelectField";
@@ -35,16 +40,40 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const COLLECTION_TABS = [
   { key: MAIN_COLLECTION_KEYS.THAMBULAM, label: "Thambulam" },
   { key: MAIN_COLLECTION_KEYS.JEWELLERY, label: "Antique Jewellery" },
+  { key: MAIN_COLLECTION_KEYS.SAREES, label: "Sarees" },
+  { key: MAIN_COLLECTION_KEYS.KURTA_SETS, label: "Kurta Sets" },
 ];
+
+function mergeCategoryOptions(baseList, extraList = []) {
+  const seen = new Set();
+  const merged = [];
+  for (const c of [...baseList, ...extraList]) {
+    if (c && c !== "All" && !seen.has(c)) {
+      seen.add(c);
+      merged.push(c);
+    }
+  }
+  return merged;
+}
 
 function getDefaultCategoriesMap(initialMap = {}) {
   return {
-    [MAIN_COLLECTION_KEYS.THAMBULAM]: (
-      initialMap[MAIN_COLLECTION_KEYS.THAMBULAM] || THAMBULAM_CATEGORIES
-    ).filter((c) => c !== "All"),
-    [MAIN_COLLECTION_KEYS.JEWELLERY]: (
-      initialMap[MAIN_COLLECTION_KEYS.JEWELLERY] || JEWELLERY_CATEGORIES
-    ).filter((c) => c !== "All"),
+    [MAIN_COLLECTION_KEYS.THAMBULAM]: mergeCategoryOptions(
+      THAMBULAM_CATEGORIES,
+      initialMap[MAIN_COLLECTION_KEYS.THAMBULAM]
+    ),
+    [MAIN_COLLECTION_KEYS.JEWELLERY]: mergeCategoryOptions(
+      JEWELLERY_CATEGORIES,
+      initialMap[MAIN_COLLECTION_KEYS.JEWELLERY]
+    ),
+    [MAIN_COLLECTION_KEYS.SAREES]: mergeCategoryOptions(
+      SAREES_CATEGORIES,
+      initialMap[MAIN_COLLECTION_KEYS.SAREES]
+    ),
+    [MAIN_COLLECTION_KEYS.KURTA_SETS]: mergeCategoryOptions(
+      KURTA_CATEGORIES,
+      initialMap[MAIN_COLLECTION_KEYS.KURTA_SETS]
+    ),
   };
 }
 
@@ -80,39 +109,35 @@ export default function AdminDashboard({
 
   // Upload mode: "new" (new grouped product) | "existing" (append photos to existing product)
   const [uploadMode, setUploadMode] = useState("new");
-  const [targetProductId, setTargetProductId] = useState(
-    initialCloudItems[0]?.productId || initialCloudItems[0]?.id || ""
-  );
+  const [targetProductId, setTargetProductId] = useState("");
 
-  // Upload form state (1 or multiple photos grouped under ONE product)
+  // Upload form state (1 or multiple photos grouped under ONE product; no default auto-selected)
   const [uploadQueue, setUploadQueue] = useState([]);
-  const [mainCollection, setMainCollection] = useState(
-    MAIN_COLLECTION_KEYS.THAMBULAM
-  );
-  const [selectedCategory, setSelectedCategory] = useState(
-    THAMBULAM_CATEGORIES[0]
-  );
+  const [mainCollection, setMainCollection] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [clothType, setClothType] = useState("");
   const [designName, setDesignName] = useState("");
   const [price, setPrice] = useState("");
   const [tag, setTag] = useState("");
   const [description, setDescription] = useState("");
   const [featured, setFeatured] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [uploading, setUploading] = useState(false);
   const [uploadSummary, setUploadSummary] = useState(null);
   const [feedback, setFeedback] = useState(null);
 
   // Edit modal state
   const [editTarget, setEditTarget] = useState(null);
-  const [editCollection, setEditCollection] = useState(
-    MAIN_COLLECTION_KEYS.THAMBULAM
-  );
+  const [editCollection, setEditCollection] = useState("");
   const [editCategory, setEditCategory] = useState("");
+  const [editClothType, setEditClothType] = useState("");
   const [editName, setEditName] = useState("");
   const [editPrice, setEditPrice] = useState("");
   const [editTag, setEditTag] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editFeatured, setEditFeatured] = useState(false);
   const [editPhotos, setEditPhotos] = useState([]);
+  const [editErrors, setEditErrors] = useState({});
   const [removingPhotoId, setRemovingPhotoId] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -136,18 +161,18 @@ export default function AdminDashboard({
     };
   }, []);
 
-  // Keep targetProductId valid when cloudItems updates
+  // Keep targetProductId valid when cloudItems updates without auto-selecting a default
   useEffect(() => {
     if (cloudItems.length === 0) {
       setTargetProductId("");
       if (uploadMode === "existing") setUploadMode("new");
       return;
     }
-    const stillExists = cloudItems.some(
-      (item) => (item.productId || item.id) === targetProductId
-    );
-    if (!stillExists) {
-      setTargetProductId(cloudItems[0].productId || cloudItems[0].id);
+    if (
+      targetProductId &&
+      !cloudItems.some((item) => (item.productId || item.id) === targetProductId)
+    ) {
+      setTargetProductId("");
     }
   }, [cloudItems, targetProductId, uploadMode]);
 
@@ -160,14 +185,50 @@ export default function AdminDashboard({
   );
 
   const activeSubcategories = useMemo(
-    () => categoriesMap[mainCollection] || [],
+    () => (mainCollection ? categoriesMap[mainCollection] || [] : []),
     [categoriesMap, mainCollection]
   );
 
   const editSubcategories = useMemo(
-    () => categoriesMap[editCollection] || [],
+    () => (editCollection ? categoriesMap[editCollection] || [] : []),
     [categoriesMap, editCollection]
   );
+
+  const activeClothTypes = useMemo(() => {
+    if (!requiresClothType(mainCollection)) return [];
+    const base = CLOTH_TYPES_BY_COLLECTION[mainCollection] || [];
+    const extras = cloudItems
+      .filter((i) => i.mainCollection === mainCollection && i.clothType)
+      .map((i) => i.clothType);
+    return mergeCategoryOptions(base, extras);
+  }, [mainCollection, cloudItems]);
+
+  const editClothTypes = useMemo(() => {
+    if (!requiresClothType(editCollection)) return [];
+    const base = CLOTH_TYPES_BY_COLLECTION[editCollection] || [];
+    const extras = cloudItems
+      .filter((i) => i.mainCollection === editCollection && i.clothType)
+      .map((i) => i.clothType);
+    return mergeCategoryOptions(base, extras);
+  }, [editCollection, cloudItems]);
+
+  const clearFieldError = (field) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const clearEditError = (field) => {
+    setEditErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   const filteredCloudItems = useMemo(() => {
     if (cloudFilter === "All") return cloudItems;
@@ -189,8 +250,16 @@ export default function AdminDashboard({
 
   const handleMainCollectionSwitch = (nextCollection) => {
     setMainCollection(nextCollection);
-    const list = categoriesMap[nextCollection] || [];
-    setSelectedCategory(list[0] || "");
+    // Keep dropdowns unselected so admin chooses subcategory and cloth type manually
+    setSelectedCategory("");
+    setClothType("");
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next.mainCollection;
+      delete next.category;
+      delete next.clothType;
+      return next;
+    });
   };
 
   const handleLogin = async (e) => {
@@ -234,14 +303,6 @@ export default function AdminDashboard({
     setAuthenticated(false);
     setAdminUser("");
     setFeedback(null);
-  };
-
-  const formatFilenameToTitle = (filename) => {
-    const base = String(filename || "")
-      .replace(/\.[^/.]+$/, "")
-      .replace(/[-_]+/g, " ")
-      .trim();
-    return base ? base.replace(/\b\w/g, (ch) => ch.toUpperCase()) : "";
   };
 
   const handleFilesSelection = (fileList, { append = false } = {}) => {
@@ -291,11 +352,9 @@ export default function AdminDashboard({
           queueUrlsRef.current.delete(old.previewUrl);
         }
       }
-      if (uploadMode === "new" && !designName.trim() && nextQueue.length > 0) {
-        setDesignName(formatFilenameToTitle(nextQueue[0].file.name));
-      }
       return nextQueue;
     });
+    clearFieldError("photos");
     setUploadSummary(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -329,12 +388,18 @@ export default function AdminDashboard({
     setUploadQueue([]);
     batchProductIdRef.current = null;
     if (uploadMode === "new") {
+      setMainCollection("");
+      setSelectedCategory("");
+      setClothType("");
       setDesignName("");
       setPrice("");
       setTag("");
       setDescription("");
       setFeatured(false);
+    } else {
+      setTargetProductId("");
     }
+    setFieldErrors({});
     setUploadSummary(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -389,29 +454,67 @@ export default function AdminDashboard({
     setFeedback(null);
 
     const isExistingMode = uploadMode === "existing";
-    if (isExistingMode && !selectedExistingProduct) {
+    const errors = {};
+    const targets = uploadQueue.filter((item) => item.status !== "success");
+
+    if (uploadQueue.length === 0 || targets.length === 0) {
+      errors.photos = "Product photo is required. Please select at least 1 photo.";
+    }
+
+    if (isExistingMode) {
+      if (!selectedExistingProduct) {
+        errors.existingProduct = "Please select an existing product manually.";
+      }
+    } else {
+      if (!mainCollection) {
+        errors.mainCollection = "Main collection is required.";
+      }
+      if (!designName.trim()) {
+        errors.name = "Product / Design name is required.";
+      }
+      if (!price.trim()) {
+        errors.price = "Price is required.";
+      }
+      if (!selectedCategory.trim() || selectedCategory.trim().toLowerCase() === "all") {
+        if (!requiresClothType(mainCollection)) {
+          errors.category = "Subcategory is required.";
+        }
+      }
+      if (requiresClothType(mainCollection) && !clothType.trim()) {
+        errors.clothType = `Cloth type is required for ${mainCollection}.`;
+      }
+      if (!tag.trim()) {
+        errors.tag = "Badge tag is required.";
+      }
+      if (!description.trim()) {
+        errors.description = "Description is required.";
+      }
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
       setFeedback({
         type: "error",
-        text: "Please select an existing product to add photos to.",
+        text: "Please fill in all mandatory fields highlighted below before publishing.",
       });
       return;
     }
 
-    const targets = uploadQueue.filter((item) => item.status !== "success");
-    if (uploadQueue.length === 0 || targets.length === 0) {
-      setFeedback({
-        type: "error",
-        text: "Please select at least one photo to upload.",
-      });
-      return;
-    }
+    setFieldErrors({});
 
     const effectiveMainCollection = isExistingMode
       ? selectedExistingProduct.mainCollection
       : mainCollection;
+    const effectiveClothType = isExistingMode
+      ? selectedExistingProduct.clothType || ""
+      : requiresClothType(mainCollection)
+        ? clothType.trim()
+        : "";
     const effectiveCategory = isExistingMode
       ? selectedExistingProduct.category
-      : selectedCategory.trim();
+      : requiresClothType(mainCollection)
+        ? clothType.trim()
+        : selectedCategory.trim();
     const effectiveName = isExistingMode
       ? selectedExistingProduct.name
       : designName.trim();
@@ -427,22 +530,6 @@ export default function AdminDashboard({
     const effectiveFeatured = isExistingMode
       ? Boolean(selectedExistingProduct.featured)
       : featured;
-
-    if (!effectiveName) {
-      setFeedback({
-        type: "error",
-        text: "Please enter a product or design name.",
-      });
-      return;
-    }
-
-    if (!effectiveCategory || effectiveCategory.toLowerCase() === "all") {
-      setFeedback({
-        type: "error",
-        text: "Please select an existing subcategory or enter a valid new subcategory name.",
-      });
-      return;
-    }
 
     const sharedProductId = isExistingMode
       ? selectedExistingProduct.productId || selectedExistingProduct.id
@@ -495,6 +582,9 @@ export default function AdminDashboard({
       formData.append("mainCollection", effectiveMainCollection);
       formData.append("name", effectiveName);
       formData.append("category", effectiveCategory);
+      if (effectiveClothType) {
+        formData.append("clothType", effectiveClothType);
+      }
       formData.append("price", effectivePrice);
       formData.append("tag", effectiveTag);
       formData.append("description", effectiveDescription);
@@ -584,11 +674,15 @@ export default function AdminDashboard({
     setEditTarget(item);
     setEditCollection(col);
     setEditCategory(item.category || "");
+    setEditClothType(
+      item.clothType || (requiresClothType(col) ? item.category || "" : "")
+    );
     setEditName(item.name || "");
     setEditPrice(item.price || "");
     setEditTag(item.tag || "");
     setEditDescription(item.description || "");
     setEditFeatured(Boolean(item.featured));
+    setEditErrors({});
     setEditPhotos(
       Array.isArray(item.images) && item.images.length > 0
         ? item.images
@@ -661,15 +755,38 @@ export default function AdminDashboard({
     e.preventDefault();
     if (!editTarget) return;
 
+    const isClothCollection = requiresClothType(editCollection);
     const cleanName = editName.trim();
-    const cleanCategory = editCategory.trim();
-    if (!cleanName || !cleanCategory || cleanCategory.toLowerCase() === "all") {
+    const cleanClothType = editClothType.trim();
+    const cleanCategory = isClothCollection ? cleanClothType : editCategory.trim();
+    const cleanPrice = editPrice.trim();
+    const cleanTag = editTag.trim();
+    const cleanDescription = editDescription.trim();
+
+    const errors = {};
+    if (!editCollection) errors.mainCollection = "Main collection is required.";
+    if (!cleanName) errors.name = "Product / Design name is required.";
+    if (isClothCollection) {
+      if (!cleanClothType) {
+        errors.clothType = `Cloth type is required for ${editCollection}.`;
+      }
+    } else if (!cleanCategory || cleanCategory.toLowerCase() === "all") {
+      errors.category = "Subcategory is required.";
+    }
+    if (!cleanPrice) errors.price = "Price is required.";
+    if (!cleanTag) errors.tag = "Badge tag is required.";
+    if (!cleanDescription) errors.description = "Description is required.";
+
+    if (Object.keys(errors).length > 0) {
+      setEditErrors(errors);
       setFeedback({
         type: "error",
-        text: "Please provide both a valid product name and subcategory.",
+        text: "Please fill in all mandatory fields before saving changes.",
       });
       return;
     }
+
+    setEditErrors({});
 
     const photosPayload = editPhotos
       .filter((p) => p.publicId)
@@ -695,10 +812,11 @@ export default function AdminDashboard({
             photos: photosPayload,
             mainCollection: editCollection,
             category: cleanCategory,
+            clothType: requiresClothType(editCollection) ? cleanClothType : "",
             name: cleanName,
-            price: editPrice.trim() || null,
-            tag: editTag.trim() || "New Arrival",
-            description: editDescription.trim(),
+            price: cleanPrice,
+            tag: cleanTag,
+            description: cleanDescription,
             featured: editFeatured,
             uploadedAt: editTarget.uploadedAt || null,
           }),
@@ -796,8 +914,8 @@ export default function AdminDashboard({
               Admin Sign In
             </h1>
             <p className="mt-2 text-sm text-ink-muted">
-              Log in to manage Thambulam &amp; Antique Jewellery products in your
-              cloud gallery.
+              Log in to manage Thambulam, Antique Jewellery, Sarees &amp; Kurta
+              Sets products in your cloud gallery.
             </p>
           </div>
 
@@ -926,7 +1044,7 @@ export default function AdminDashboard({
             </span>
           </div>
           <h1 className="mt-1 font-serif text-2xl sm:text-3xl font-semibold text-maroon-950">
-            Manage Thambulam &amp; Jewellery Collections
+            Manage Dhavitara Collections
           </h1>
           <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
             Signed in as <strong className="text-maroon-900">{adminUser}</strong>.
@@ -948,6 +1066,20 @@ export default function AdminDashboard({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-ivory hover:bg-gold-50 border border-gold-500/50 text-maroon-900 text-xs font-semibold transition-colors"
           >
             <span>Jewellery</span>
+            <ExternalLink className="w-3 h-3 text-gold-700" aria-hidden="true" />
+          </Link>
+          <Link
+            href="/sarees"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-ivory hover:bg-gold-50 border border-gold-500/50 text-maroon-900 text-xs font-semibold transition-colors"
+          >
+            <span>Sarees</span>
+            <ExternalLink className="w-3 h-3 text-gold-700" aria-hidden="true" />
+          </Link>
+          <Link
+            href="/kurta-sets"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-ivory hover:bg-gold-50 border border-gold-500/50 text-maroon-900 text-xs font-semibold transition-colors"
+          >
+            <span>Kurta Sets</span>
             <ExternalLink className="w-3 h-3 text-gold-700" aria-hidden="true" />
           </Link>
           <button
@@ -1039,6 +1171,7 @@ export default function AdminDashboard({
               disabled={uploading}
               onClick={() => {
                 setUploadMode("new");
+                setFieldErrors({});
                 batchProductIdRef.current = null;
               }}
               className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
@@ -1054,9 +1187,7 @@ export default function AdminDashboard({
               disabled={uploading || cloudItems.length === 0}
               onClick={() => {
                 setUploadMode("existing");
-                if (!targetProductId && cloudItems[0]) {
-                  setTargetProductId(cloudItems[0].productId || cloudItems[0].id);
-                }
+                setFieldErrors({});
               }}
               title={
                 cloudItems.length === 0
@@ -1076,6 +1207,7 @@ export default function AdminDashboard({
 
         <form
           onSubmit={handleUpload}
+          noValidate
           className="grid grid-cols-1 lg:grid-cols-12 gap-7"
         >
           {/* Left: Multi-Photo Picker & Angle Previews */}
@@ -1098,7 +1230,11 @@ export default function AdminDashboard({
                   appendNextSelectRef.current = false;
                   fileInputRef.current?.click();
                 }}
-                className="relative aspect-[4/3] rounded-2xl border-2 border-dashed border-gold-300 hover:border-gold-500 bg-cream/60 hover:bg-cream transition-colors overflow-hidden flex flex-col items-center justify-center cursor-pointer group"
+                className={`relative aspect-[4/3] rounded-2xl border-2 border-dashed bg-cream/60 hover:bg-cream transition-colors overflow-hidden flex flex-col items-center justify-center cursor-pointer group ${
+                  fieldErrors.photos
+                    ? "border-maroon-800 bg-blush-50/40"
+                    : "border-gold-300 hover:border-gold-500"
+                }`}
               >
                 <div className="p-6 text-center space-y-2.5">
                   <div className="w-12 h-12 mx-auto rounded-full bg-ivory border border-gold-300/70 flex items-center justify-center text-gold-700 shadow-xs">
@@ -1300,6 +1436,11 @@ export default function AdminDashboard({
               className="sr-only"
               aria-label="Choose one or more image files for this product"
             />
+            {fieldErrors.photos && (
+              <p role="alert" className="text-xs font-medium text-maroon-800">
+                {fieldErrors.photos}
+              </p>
+            )}
           </div>
 
           {/* Right: Either New Product Metadata OR Existing Product Picker */}
@@ -1317,9 +1458,18 @@ export default function AdminDashboard({
                     id="existing-product-select"
                     disabled={uploading || cloudItems.length === 0}
                     value={targetProductId}
-                    onChange={(e) => setTargetProductId(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-cream/70 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
+                    onChange={(e) => {
+                      setTargetProductId(e.target.value);
+                      clearFieldError("existingProduct");
+                    }}
+                    aria-invalid={fieldErrors.existingProduct ? "true" : undefined}
+                    className={`w-full px-4 py-3 rounded-xl bg-cream/70 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
+                      fieldErrors.existingProduct
+                        ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                        : "border-sand-border"
+                    }`}
                   >
+                    <option value="">Choose an existing product manually...</option>
                     {cloudItems.map((item) => {
                       const pid = item.productId || item.id;
                       const count = item.images?.length || 1;
@@ -1331,6 +1481,11 @@ export default function AdminDashboard({
                       );
                     })}
                   </select>
+                  {fieldErrors.existingProduct && (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-maroon-800">
+                      {fieldErrors.existingProduct}
+                    </p>
+                  )}
                 </div>
 
                 {selectedExistingProduct && (
@@ -1378,11 +1533,18 @@ export default function AdminDashboard({
               <>
                 {/* Main Collection Selector */}
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
-                    Main Collection *
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
+                      Main Collection *
+                    </label>
+                    <span className="text-[11px] text-ink-muted">
+                      Choose collection manually
+                    </span>
+                  </div>
                   <div
-                    className="grid grid-cols-2 gap-2.5 sm:gap-3"
+                    className={`grid grid-cols-2 sm:grid-cols-4 gap-2 ${
+                      fieldErrors.mainCollection ? "p-1.5 rounded-2xl border border-maroon-800 bg-blush-50/30" : ""
+                    }`}
                     role="radiogroup"
                     aria-label="Select main collection"
                   >
@@ -1407,6 +1569,11 @@ export default function AdminDashboard({
                       );
                     })}
                   </div>
+                  {fieldErrors.mainCollection && (
+                    <p role="alert" className="text-xs font-medium text-maroon-800">
+                      {fieldErrors.mainCollection}
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1420,16 +1587,32 @@ export default function AdminDashboard({
                     <input
                       id="design-name"
                       type="text"
-                      required
                       value={designName}
-                      onChange={(e) => setDesignName(e.target.value)}
+                      onChange={(e) => {
+                        setDesignName(e.target.value);
+                        clearFieldError("name");
+                      }}
+                      aria-invalid={fieldErrors.name ? "true" : undefined}
                       placeholder={
                         mainCollection === MAIN_COLLECTION_KEYS.JEWELLERY
                           ? "e.g., Antique Lakshmi Kasu Haram"
-                          : "e.g., Wedding Thambulam Design 1"
+                          : mainCollection === MAIN_COLLECTION_KEYS.SAREES
+                            ? "e.g., Royal Mysore Silk Bridal Saree"
+                            : mainCollection === MAIN_COLLECTION_KEYS.KURTA_SETS
+                              ? "e.g., Pure Cotton Festive Kurta Set"
+                              : "e.g., Wedding Thambulam Design 1"
                       }
-                      className="w-full px-4 py-2.5 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
+                      className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
+                        fieldErrors.name
+                          ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                          : "border-sand-border"
+                      }`}
                     />
+                    {fieldErrors.name && (
+                      <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                        {fieldErrors.name}
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -1437,68 +1620,150 @@ export default function AdminDashboard({
                       htmlFor="design-price"
                       className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
                     >
-                      Price (Optional)
+                      Price *
                     </label>
                     <input
                       id="design-price"
                       type="text"
                       value={price}
-                      onChange={(e) => setPrice(e.target.value)}
+                      onChange={(e) => {
+                        setPrice(e.target.value);
+                        clearFieldError("price");
+                      }}
+                      aria-invalid={fieldErrors.price ? "true" : undefined}
                       placeholder={
                         mainCollection === MAIN_COLLECTION_KEYS.JEWELLERY
-                          ? "e.g., ₹4,850 or leave blank"
-                          : "e.g., ₹1,350 / set"
+                          ? "e.g., ₹4,850"
+                          : mainCollection === MAIN_COLLECTION_KEYS.SAREES
+                            ? "e.g., ₹6,500"
+                            : mainCollection === MAIN_COLLECTION_KEYS.KURTA_SETS
+                              ? "e.g., ₹2,450"
+                              : "e.g., ₹1,350 / set"
                       }
-                      className="w-full px-4 py-2.5 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
+                      className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
+                        fieldErrors.price
+                          ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                          : "border-sand-border"
+                      }`}
                     />
+                    {fieldErrors.price && (
+                      <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                        {fieldErrors.price}
+                      </p>
+                    )}
                   </div>
                 </div>
 
-                {/* Subcategory Selector */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="design-category"
-                      className="block text-xs font-semibold uppercase tracking-wider text-maroon-900"
-                    >
-                      Subcategory *
-                    </label>
-                    <span className="text-[11px] text-ink-muted">
-                      Search or type a new subcategory
-                    </span>
+                {/* Cloth Type for Sarees & Kurta Sets; Subcategory for Thambulam & Antique Jewellery */}
+                {requiresClothType(mainCollection) ? (
+                  <div key="cloth-type-field" className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="design-cloth-type"
+                        className="block text-xs font-semibold uppercase tracking-wider text-maroon-900"
+                      >
+                        Cloth Type *
+                      </label>
+                      <span className="text-[11px] text-ink-muted">
+                        Choose cloth / fabric type manually
+                      </span>
+                    </div>
+
+                    <TomSelectField
+                      id="design-cloth-type"
+                      options={activeClothTypes}
+                      value={clothType}
+                      onChange={(nextCloth) => {
+                        setClothType(nextCloth);
+                        clearFieldError("clothType");
+                      }}
+                      placeholder="Choose cloth type (e.g., Pure Cotton, Mysore Silk)..."
+                      allowCreate
+                      createLabel="cloth type"
+                      disabled={uploading}
+                      hasError={Boolean(fieldErrors.clothType)}
+                      ariaLabel="Select or enter cloth type"
+                    />
+                    {fieldErrors.clothType && (
+                      <p role="alert" className="text-xs font-medium text-maroon-800">
+                        {fieldErrors.clothType}
+                      </p>
+                    )}
                   </div>
+                ) : (
+                  <div key="subcategory-field" className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="design-category"
+                        className="block text-xs font-semibold uppercase tracking-wider text-maroon-900"
+                      >
+                        Subcategory *
+                      </label>
+                      <span className="text-[11px] text-ink-muted">
+                        {mainCollection
+                          ? "Choose manually or type a new subcategory"
+                          : "Select a Main Collection first"}
+                      </span>
+                    </div>
 
-                  <TomSelectField
-                    id="design-category"
-                    options={activeSubcategories}
-                    value={selectedCategory}
-                    onChange={(nextCat) => setSelectedCategory(nextCat)}
-                    placeholder="Select or type a subcategory..."
-                    allowCreate
-                    disabled={uploading}
-                    ariaLabel="Select or create subcategory"
-                  />
-                </div>
+                    <TomSelectField
+                      id="design-category"
+                      options={activeSubcategories}
+                      value={selectedCategory}
+                      onChange={(nextCat) => {
+                        setSelectedCategory(nextCat);
+                        clearFieldError("category");
+                      }}
+                      placeholder={
+                        mainCollection
+                          ? "Choose subcategory manually..."
+                          : "Select a Main Collection first..."
+                      }
+                      allowCreate={Boolean(mainCollection)}
+                      disabled={uploading || !mainCollection}
+                      hasError={Boolean(fieldErrors.category)}
+                      ariaLabel="Select or create subcategory"
+                    />
+                    {fieldErrors.category && (
+                      <p role="alert" className="text-xs font-medium text-maroon-800">
+                        {fieldErrors.category}
+                      </p>
+                    )}
+                  </div>
+                )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                   <div>
                     <label
                       htmlFor="design-tag"
                       className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
                     >
-                      Badge Tag (Optional)
+                      Badge Tag *
                     </label>
                     <input
                       id="design-tag"
                       type="text"
                       value={tag}
-                      onChange={(e) => setTag(e.target.value)}
-                      placeholder="e.g., New Arrival, Bridal Classic"
-                      className="w-full px-4 py-2.5 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
+                      onChange={(e) => {
+                        setTag(e.target.value);
+                        clearFieldError("tag");
+                      }}
+                      aria-invalid={fieldErrors.tag ? "true" : undefined}
+                      placeholder="e.g., New Arrival, Pure Cotton, Bridal Classic"
+                      className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
+                        fieldErrors.tag
+                          ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                          : "border-sand-border"
+                      }`}
                     />
+                    {fieldErrors.tag && (
+                      <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                        {fieldErrors.tag}
+                      </p>
+                    )}
                   </div>
 
-                  <label className="flex items-center gap-2.5 pt-4 sm:pt-6 text-sm text-maroon-900 cursor-pointer select-none">
+                  <label className="flex items-center gap-2.5 pt-2 sm:pt-8 text-sm text-maroon-900 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={featured}
@@ -1514,20 +1779,37 @@ export default function AdminDashboard({
                     htmlFor="design-description"
                     className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
                   >
-                    Description (Optional)
+                    Description *
                   </label>
                   <textarea
                     id="design-description"
                     rows={3}
                     value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    onChange={(e) => {
+                      setDescription(e.target.value);
+                      clearFieldError("description");
+                    }}
+                    aria-invalid={fieldErrors.description ? "true" : undefined}
                     placeholder={
                       mainCollection === MAIN_COLLECTION_KEYS.JEWELLERY
                         ? "Describe finish, Kemp stones, Lakshmi/temple motifs, or matching set pieces..."
-                        : "Describe flowers, tray finish, Mysore Silk details, or Bagina/return gift items..."
+                        : mainCollection === MAIN_COLLECTION_KEYS.SAREES
+                          ? "Describe silk or cotton weave, zari border, pallu work, blouse piece, and drape..."
+                          : mainCollection === MAIN_COLLECTION_KEYS.KURTA_SETS
+                            ? "Describe cloth fabric, embroidery, dupatta style, sizes, and festive details..."
+                            : "Describe flowers, tray finish, Mysore Silk details, or Bagina/return gift items..."
                     }
-                    className="w-full px-4 py-2.5 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
+                    className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
+                      fieldErrors.description
+                        ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                        : "border-sand-border"
+                    }`}
                   />
+                  {fieldErrors.description && (
+                    <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                      {fieldErrors.description}
+                    </p>
+                  )}
                 </div>
               </>
             )}
@@ -1621,8 +1903,8 @@ export default function AdminDashboard({
             </p>
           </div>
 
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-cream border border-sand-border self-start sm:self-auto max-w-full">
-            {["All", MAIN_COLLECTION_KEYS.THAMBULAM, MAIN_COLLECTION_KEYS.JEWELLERY].map(
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl sm:rounded-full bg-cream border border-sand-border self-start sm:self-auto max-w-full">
+            {["All", ...VALID_MAIN_COLLECTIONS].map(
               (colKey) => {
                 const isSelected = cloudFilter === colKey;
                 return (
@@ -1652,7 +1934,7 @@ export default function AdminDashboard({
             </p>
             <p className="mt-1.5 text-sm text-ink-muted max-w-md mx-auto">
               Use the form above to upload one or multiple photos under a
-              Thambulam or Antique Jewellery product.
+              Thambulam, Antique Jewellery, Sarees, or Kurta Sets product.
             </p>
           </div>
         ) : (
@@ -1695,9 +1977,16 @@ export default function AdminDashboard({
                   <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                     <div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cream border border-sand-border text-maroon-900">
-                          {item.mainCollection}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cream border border-sand-border text-maroon-900">
+                            {item.mainCollection}
+                          </span>
+                          {item.clothType && item.clothType !== item.category && (
+                            <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gold-50 border border-gold-300/70 text-maroon-900">
+                              {item.clothType}
+                            </span>
+                          )}
+                        </div>
                         <span className="text-xs font-medium text-maroon-900">
                           {item.price || "Price on Request"}
                         </span>
@@ -1846,12 +2135,12 @@ export default function AdminDashboard({
               </div>
             )}
 
-            <form onSubmit={handleSaveEdit} className="space-y-4">
+            <form onSubmit={handleSaveEdit} noValidate className="space-y-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
                   Main Collection *
                 </label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
                   {COLLECTION_TABS.map((col) => {
                     const isActive = editCollection === col.key;
                     return (
@@ -1861,10 +2150,15 @@ export default function AdminDashboard({
                         disabled={savingEdit}
                         onClick={() => {
                           setEditCollection(col.key);
-                          const nextList = categoriesMap[col.key] || [];
-                          if (!nextList.includes(editCategory)) {
-                            setEditCategory(nextList[0] || "");
-                          }
+                          setEditCategory("");
+                          setEditClothType("");
+                          setEditErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.mainCollection;
+                            delete next.category;
+                            delete next.clothType;
+                            return next;
+                          });
                         }}
                         className={`px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
                           isActive
@@ -1877,6 +2171,11 @@ export default function AdminDashboard({
                     );
                   })}
                 </div>
+                {editErrors.mainCollection && (
+                  <p role="alert" className="text-xs font-medium text-maroon-800">
+                    {editErrors.mainCollection}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1889,31 +2188,83 @@ export default function AdminDashboard({
                 <input
                   id="edit-name"
                   type="text"
-                  required
                   value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500"
+                  onChange={(e) => {
+                    setEditName(e.target.value);
+                    clearEditError("name");
+                  }}
+                  aria-invalid={editErrors.name ? "true" : undefined}
+                  className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 ${
+                    editErrors.name
+                      ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                      : "border-sand-border"
+                  }`}
                 />
+                {editErrors.name && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                    {editErrors.name}
+                  </p>
+                )}
               </div>
 
-              <div>
-                <label
-                  htmlFor="edit-category"
-                  className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
-                >
-                  Subcategory *
-                </label>
-                <TomSelectField
-                  id="edit-category"
-                  options={editSubcategories}
-                  value={editCategory}
-                  onChange={(val) => setEditCategory(val)}
-                  placeholder="Select or type subcategory..."
-                  allowCreate
-                  disabled={savingEdit}
-                  ariaLabel="Edit subcategory"
-                />
-              </div>
+              {requiresClothType(editCollection) ? (
+                <div key="edit-cloth-type-field">
+                  <label
+                    htmlFor="edit-cloth-type"
+                    className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
+                  >
+                    Cloth Type *
+                  </label>
+                  <TomSelectField
+                    id="edit-cloth-type"
+                    options={editClothTypes}
+                    value={editClothType}
+                    onChange={(val) => {
+                      setEditClothType(val);
+                      clearEditError("clothType");
+                    }}
+                    placeholder="Choose cloth type manually..."
+                    allowCreate
+                    createLabel="cloth type"
+                    disabled={savingEdit}
+                    hasError={Boolean(editErrors.clothType)}
+                    ariaLabel="Edit cloth type"
+                  />
+                  {editErrors.clothType && (
+                    <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                      {editErrors.clothType}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div key="edit-subcategory-field">
+                  <label
+                    htmlFor="edit-category"
+                    className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
+                  >
+                    Subcategory *
+                  </label>
+                  <TomSelectField
+                    id="edit-category"
+                    options={editSubcategories}
+                    value={editCategory}
+                    onChange={(val) => {
+                      setEditCategory(val);
+                      clearEditError("category");
+                    }}
+                    placeholder="Choose subcategory manually..."
+                    allowCreate
+                    disabled={savingEdit}
+                    hasError={Boolean(editErrors.category)}
+                    ariaLabel="Edit subcategory"
+                  />
+                  {editErrors.category && (
+                    <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                      {editErrors.category}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -1921,32 +2272,58 @@ export default function AdminDashboard({
                     htmlFor="edit-price"
                     className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
                   >
-                    Price (Optional)
+                    Price *
                   </label>
                   <input
                     id="edit-price"
                     type="text"
                     value={editPrice}
-                    onChange={(e) => setEditPrice(e.target.value)}
+                    onChange={(e) => {
+                      setEditPrice(e.target.value);
+                      clearEditError("price");
+                    }}
+                    aria-invalid={editErrors.price ? "true" : undefined}
                     placeholder="e.g., ₹2,400"
-                    className="w-full px-4 py-2.5 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500"
+                    className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 ${
+                      editErrors.price
+                        ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                        : "border-sand-border"
+                    }`}
                   />
+                  {editErrors.price && (
+                    <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                      {editErrors.price}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label
                     htmlFor="edit-tag"
                     className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
                   >
-                    Badge Tag
+                    Badge Tag *
                   </label>
                   <input
                     id="edit-tag"
                     type="text"
                     value={editTag}
-                    onChange={(e) => setEditTag(e.target.value)}
-                    placeholder="e.g., New Arrival"
-                    className="w-full px-4 py-2.5 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500"
+                    onChange={(e) => {
+                      setEditTag(e.target.value);
+                      clearEditError("tag");
+                    }}
+                    aria-invalid={editErrors.tag ? "true" : undefined}
+                    placeholder="e.g., New Arrival, Pure Cotton"
+                    className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 ${
+                      editErrors.tag
+                        ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                        : "border-sand-border"
+                    }`}
                   />
+                  {editErrors.tag && (
+                    <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                      {editErrors.tag}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1955,15 +2332,28 @@ export default function AdminDashboard({
                   htmlFor="edit-description"
                   className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
                 >
-                  Description
+                  Description *
                 </label>
                 <textarea
                   id="edit-description"
                   rows={3}
                   value={editDescription}
-                  onChange={(e) => setEditDescription(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500"
+                  onChange={(e) => {
+                    setEditDescription(e.target.value);
+                    clearEditError("description");
+                  }}
+                  aria-invalid={editErrors.description ? "true" : undefined}
+                  className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 ${
+                    editErrors.description
+                      ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                      : "border-sand-border"
+                  }`}
                 />
+                {editErrors.description && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                    {editErrors.description}
+                  </p>
+                )}
               </div>
 
               <label className="flex items-center gap-2.5 text-sm text-maroon-900 cursor-pointer select-none">

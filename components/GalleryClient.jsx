@@ -2,12 +2,14 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { Search, Sparkles, RotateCcw, X } from "lucide-react";
+import { Search, Sparkles, RotateCcw, X, MessageCircle } from "lucide-react";
 import {
   GALLERY_CATEGORIES,
   galleryItems,
   MAIN_COLLECTION_KEYS,
+  VALID_MAIN_COLLECTIONS,
 } from "@/data/gallery";
+import { getWhatsAppUrl } from "@/config/site";
 import DesignCard from "./DesignCard";
 import LightboxModal from "./LightboxModal";
 
@@ -15,6 +17,8 @@ const COLLECTION_OPTIONS = [
   { key: "All", label: "All Collections" },
   { key: MAIN_COLLECTION_KEYS.THAMBULAM, label: "Thambulam" },
   { key: MAIN_COLLECTION_KEYS.JEWELLERY, label: "Antique Jewellery" },
+  { key: MAIN_COLLECTION_KEYS.SAREES, label: "Sarees" },
+  { key: MAIN_COLLECTION_KEYS.KURTA_SETS, label: "Kurta Sets" },
 ];
 
 export default function GalleryClient({
@@ -33,8 +37,7 @@ export default function GalleryClient({
 
   const resolvedInitialCollection = lockedCollection
     ? lockedCollection
-    : collectionParam === MAIN_COLLECTION_KEYS.THAMBULAM ||
-        collectionParam === MAIN_COLLECTION_KEYS.JEWELLERY
+    : VALID_MAIN_COLLECTIONS.includes(collectionParam)
       ? collectionParam
       : "All";
 
@@ -65,10 +68,7 @@ export default function GalleryClient({
 
   useEffect(() => {
     if (!lockedCollection) {
-      if (
-        collectionParam === MAIN_COLLECTION_KEYS.THAMBULAM ||
-        collectionParam === MAIN_COLLECTION_KEYS.JEWELLERY
-      ) {
+      if (VALID_MAIN_COLLECTIONS.includes(collectionParam)) {
         setActiveCollection(collectionParam);
       } else {
         setActiveCollection("All");
@@ -110,15 +110,11 @@ export default function GalleryClient({
   };
 
   const collectionCounts = useMemo(() => {
-    return {
-      All: items.length,
-      [MAIN_COLLECTION_KEYS.THAMBULAM]: items.filter(
-        (i) => i.mainCollection === MAIN_COLLECTION_KEYS.THAMBULAM
-      ).length,
-      [MAIN_COLLECTION_KEYS.JEWELLERY]: items.filter(
-        (i) => i.mainCollection === MAIN_COLLECTION_KEYS.JEWELLERY
-      ).length,
-    };
+    const counts = { All: items.length };
+    for (const key of VALID_MAIN_COLLECTIONS) {
+      counts[key] = items.filter((i) => i.mainCollection === key).length;
+    }
+    return counts;
   }, [items]);
 
   const categoryCounts = useMemo(() => {
@@ -143,6 +139,7 @@ export default function GalleryClient({
         item.name.toLowerCase().includes(query) ||
         (item.description && item.description.toLowerCase().includes(query)) ||
         item.category.toLowerCase().includes(query) ||
+        (item.clothType && item.clothType.toLowerCase().includes(query)) ||
         (item.mainCollection &&
           item.mainCollection.toLowerCase().includes(query)) ||
         (item.tag && item.tag.toLowerCase().includes(query));
@@ -173,8 +170,9 @@ export default function GalleryClient({
 
   return (
     <div className="space-y-8 sm:space-y-10">
-      {/* Filter & Search Bar */}
-      <div className="bg-cream/90 border border-sand-border rounded-3xl p-4 sm:p-6 shadow-xs space-y-5">
+      {/* Filter & Search Bar (hidden when no items exist yet) */}
+      {(lockedCollection ? collectionItems.length > 0 : items.length > 0) && (
+        <div className="bg-cream/90 border border-sand-border rounded-3xl p-4 sm:p-6 shadow-xs space-y-5">
         {/* Top-Level Collection Switcher (shown on unified /gallery page) */}
         {!lockedCollection && (
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar md:flex-wrap pb-4 border-b border-sand-border/70">
@@ -305,11 +303,12 @@ export default function GalleryClient({
             </button>
           )}
         </div>
-      </div>
+        </div>
+      )}
 
       {/* Gallery Grid or Attractive Empty State */}
       {filteredItems.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-7 lg:gap-8 animate-fade-up">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-7 lg:gap-8 animate-fade-up">
           {filteredItems.map((item, idx) => (
             <DesignCard
               key={item.id}
@@ -320,26 +319,91 @@ export default function GalleryClient({
           ))}
         </div>
       ) : (
-        <div className="py-16 sm:py-20 px-6 text-center rounded-3xl bg-gradient-to-b from-cream/80 to-ivory border border-sand-border max-w-2xl mx-auto">
+        <div className="py-14 sm:py-20 px-5 sm:px-6 text-center rounded-3xl bg-gradient-to-b from-cream/80 to-ivory border border-sand-border max-w-2xl mx-auto">
           <div className="w-16 h-16 mx-auto rounded-full bg-blush-50 border border-gold-300/70 flex items-center justify-center text-maroon-800 mb-5 shadow-xs">
             <Sparkles className="w-7 h-7 text-gold-600" aria-hidden="true" />
           </div>
           <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-maroon-900">
-            No Matching Designs Found
+            {searchQuery.trim()
+              ? "No Matching Designs Found"
+              : collectionItems.length === 0
+                ? activeCollection === "All"
+                  ? "Gallery Designs Coming Soon"
+                  : `No ${activeCollection} Designs Uploaded Yet`
+                : `No Designs in ${activeCategory} Yet`}
           </h2>
           <p className="mt-2.5 text-sm sm:text-base text-ink-muted max-w-md mx-auto leading-relaxed">
-            We couldn&apos;t find any designs matching{" "}
-            {searchQuery ? `"${searchQuery}"` : "this filter"}. Try clearing
-            your search or exploring all collections.
+            {searchQuery.trim()
+              ? `We couldn't find any designs matching "${searchQuery}". Try clearing your search or exploring all categories.`
+              : collectionItems.length === 0
+                ? activeCollection === MAIN_COLLECTION_KEYS.JEWELLERY
+                  ? "Curated Temple, Kemp, Lakshmi, and Antique Gold jewellery pieces will appear here once added. Contact us on WhatsApp for custom bridal enquiries."
+                  : activeCollection === MAIN_COLLECTION_KEYS.THAMBULAM
+                    ? "Handcrafted Karnataka Thambulam, Bagina, and wedding decor designs will appear here once added. Contact us on WhatsApp for custom orders."
+                    : "New handcrafted Thambulam and Antique Jewellery designs are being added. Enquire directly on WhatsApp for custom orders and previews."
+                : `No designs have been added to ${activeCategory} yet. Browse other categories or contact us on WhatsApp for custom ${activeCategory} requests.`}
           </p>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="mt-6 inline-flex items-center gap-2 px-6 py-3 rounded-full bg-maroon-800 hover:bg-maroon-900 text-ivory text-sm font-semibold shadow-sm transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4 text-gold-300" aria-hidden="true" />
-            <span>View All Designs</span>
-          </button>
+          <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+            {collectionItems.length === 0 ? (
+              <>
+                <a
+                  href={getWhatsAppUrl(
+                    undefined,
+                    activeCollection === "All" ? undefined : activeCollection
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-maroon-800 hover:bg-maroon-900 text-ivory text-sm font-semibold shadow-sm transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4 text-gold-300" aria-hidden="true" />
+                  <span>Enquire on WhatsApp</span>
+                </a>
+                {!lockedCollection &&
+                  activeCollection !== "All" &&
+                  items.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full border border-gold-500/60 bg-cream hover:bg-gold-50 text-maroon-900 text-sm font-semibold transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4 text-gold-700" aria-hidden="true" />
+                      <span>Browse All Collections</span>
+                    </button>
+                  )}
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-maroon-800 hover:bg-maroon-900 text-ivory text-sm font-semibold shadow-sm transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4 text-gold-300" aria-hidden="true" />
+                  <span>
+                    {searchQuery.trim()
+                      ? "Reset Search & Filters"
+                      : `View All ${
+                          activeCollection === "All"
+                            ? "Designs"
+                            : activeCollection
+                        }`}
+                  </span>
+                </button>
+                <a
+                  href={getWhatsAppUrl(
+                    undefined,
+                    activeCollection === "All" ? undefined : activeCollection
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full border border-gold-500/60 bg-cream hover:bg-gold-50 text-maroon-900 text-sm font-semibold transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4 text-[#1E8E5A]" aria-hidden="true" />
+                  <span>Enquire on WhatsApp</span>
+                </a>
+              </>
+            )}
+          </div>
         </div>
       )}
 

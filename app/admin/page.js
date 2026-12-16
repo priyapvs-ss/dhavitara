@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Admin Panel",
   description:
-    "Secure admin gallery management for Dhavitara – Beauty of Tradition (Thambulam & Antique Jewellery).",
+    "Secure admin gallery management for Dhavitara – Beauty of Tradition (Thambulam, Antique Jewellery, Sarees & Kurta Sets).",
   robots: {
     index: false,
     follow: false,

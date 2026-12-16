@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getAdminSession } from "@/lib/auth";
-import { inferMainCollection, MAIN_COLLECTION_KEYS } from "@/data/gallery";
+import {
+  inferMainCollection,
+  requiresClothType,
+  VALID_MAIN_COLLECTIONS,
+} from "@/data/gallery";
 import {
   CLOUDINARY_CACHE_TAG,
   getCloudinaryConfigStatus,
@@ -17,6 +21,8 @@ function revalidateAllViews() {
   revalidatePath("/gallery");
   revalidatePath("/thambulam");
   revalidatePath("/jewellery");
+  revalidatePath("/sarees");
+  revalidatePath("/kurta-sets");
   revalidatePath("/admin");
 }
 
@@ -56,7 +62,8 @@ export async function PATCH(request, context) {
     const body = await request.json().catch(() => ({}));
     const rawMainCollection = String(body.mainCollection || "").trim();
     const name = String(body.name || "").trim();
-    const category = String(body.category || "").trim();
+    const rawCategory = String(body.category || "").trim();
+    const clothType = String(body.clothType || "").trim();
     const price = body.price ? String(body.price).trim() : "";
     const description = String(body.description || "").trim();
     const tag = String(body.tag || "").trim();
@@ -80,31 +87,56 @@ export async function PATCH(request, context) {
       );
     }
 
-    if (
-      rawMainCollection &&
-      rawMainCollection !== MAIN_COLLECTION_KEYS.THAMBULAM &&
-      rawMainCollection !== MAIN_COLLECTION_KEYS.JEWELLERY
-    ) {
+    if (!rawMainCollection || !VALID_MAIN_COLLECTIONS.includes(rawMainCollection)) {
       return NextResponse.json(
-        { error: "Please select a valid main collection." },
+        { error: "Main collection is required." },
         { status: 400 }
       );
     }
 
     if (!name) {
       return NextResponse.json(
-        { error: "Product or design name is required." },
+        { error: "Product / Design name is required." },
+        { status: 400 }
+      );
+    }
+
+    const isClothCollection = requiresClothType(rawMainCollection);
+    const category = isClothCollection ? clothType || rawCategory : rawCategory;
+
+    if (isClothCollection && !clothType) {
+      return NextResponse.json(
+        { error: `Cloth type is required for ${rawMainCollection}.` },
         { status: 400 }
       );
     }
     if (!category || category.toLowerCase() === "all") {
       return NextResponse.json(
-        { error: "Please select or enter a valid subcategory." },
+        { error: "Subcategory is required." },
         { status: 400 }
       );
     }
 
     const mainCollection = inferMainCollection(category, rawMainCollection);
+    if (!price) {
+      return NextResponse.json(
+        { error: "Price is required." },
+        { status: 400 }
+      );
+    }
+    if (!tag) {
+      return NextResponse.json(
+        { error: "Badge tag is required." },
+        { status: 400 }
+      );
+    }
+    if (!description) {
+      return NextResponse.json(
+        { error: "Description is required." },
+        { status: 400 }
+      );
+    }
+
     const store = getCloudinaryStore();
 
     const updatedItems = [];
@@ -124,9 +156,10 @@ export async function PATCH(request, context) {
         mainCollection,
         name,
         category,
-        price: price || null,
+        clothType: requiresClothType(mainCollection) ? clothType : "",
+        price,
         description,
-        tag: tag || "New Arrival",
+        tag,
         featured,
         uploadedAt: photoMeta?.uploadedAt || uploadedAt,
       });

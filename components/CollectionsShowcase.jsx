@@ -1,143 +1,87 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import {
-  CATEGORY_DETAILS,
   galleryItems,
-  MAIN_COLLECTION_KEYS,
   MAIN_COLLECTIONS,
+  VALID_MAIN_COLLECTIONS,
 } from "@/data/gallery";
+import GalleryImage from "./GalleryImage";
 
-function CollectionGroup({
-  collectionMeta,
-  entries,
-  items,
-  gridClassName,
-}) {
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-3 border-b border-sand-border/80">
-        <div>
-          <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-700">
-            {collectionMeta.subtitle}
-          </span>
-          <h3 className="mt-1 font-serif text-2xl sm:text-3xl font-semibold text-maroon-950">
-            {collectionMeta.label}
-          </h3>
-          <p className="mt-1 text-sm text-ink-muted max-w-2xl">
-            {collectionMeta.description}
-          </p>
-        </div>
+export default function CollectionsShowcase({ items = galleryItems }) {
+  const collectionCards = VALID_MAIN_COLLECTIONS.map((key) => {
+    const meta = MAIN_COLLECTIONS[key];
+    const matchingItems = items.filter((item) => item.mainCollection === key);
+    const liveCover = matchingItems[0]?.image || matchingItems[0]?.imageUrl;
 
-        <Link
-          href={collectionMeta.href}
-          className="inline-flex items-center gap-1.5 self-start sm:self-auto px-4 py-2 rounded-full bg-ivory hover:bg-gold-50 border border-gold-500/60 text-maroon-900 text-xs sm:text-sm font-semibold transition-colors group shrink-0"
-        >
-          <span>Explore {collectionMeta.shortLabel}</span>
-          <ArrowRight
-            className="w-3.5 h-3.5 text-gold-700 transition-transform group-hover:translate-x-0.5"
-            aria-hidden="true"
-          />
-        </Link>
-      </div>
-
-      <div className={gridClassName}>
-        {entries.map(([name, meta]) => {
-          const count = items.filter(
-            (i) =>
-              i.category === name &&
-              i.mainCollection === collectionMeta.key
-          ).length;
-
-          return (
-            <Link
-              key={`${collectionMeta.key}-${name}`}
-              href={`${collectionMeta.href}?category=${encodeURIComponent(name)}`}
-              className="group relative flex flex-col justify-between p-5 sm:p-6 rounded-2xl bg-ivory border border-sand-border hover:border-gold-500 shadow-xs hover:shadow-lg transition-all duration-300"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-700 bg-gold-50 px-2.5 py-1 rounded-full border border-gold-300/50">
-                    {count} {count === 1 ? "Design" : "Designs"}
-                  </span>
-                  <ArrowUpRight
-                    className="w-4 h-4 text-maroon-800/50 group-hover:text-maroon-800 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
-                    aria-hidden="true"
-                  />
-                </div>
-                <h4 className="font-serif text-lg sm:text-xl font-semibold text-maroon-900 group-hover:text-maroon-700 transition-colors leading-snug">
-                  {name}
-                </h4>
-                <p className="mt-1 text-xs font-medium text-gold-700">
-                  {meta.subtitle}
-                </p>
-              </div>
-
-              <p className="mt-3.5 text-xs text-ink-muted leading-relaxed">
-                {meta.description}
-              </p>
-            </Link>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-export default function CollectionsShowcase({
-  items = galleryItems,
-  categoriesByCollection = {},
-}) {
-  const buildEntriesFor = (collectionKey) => {
-    const baseList = MAIN_COLLECTIONS[collectionKey].categories;
-    const dynamicList = (categoriesByCollection[collectionKey] || []).filter(
-      (c) => c !== "All" && !baseList.includes(c)
-    );
-    return [...baseList, ...dynamicList].map((name) => [
-      name,
-      CATEGORY_DETAILS[name] || {
-        subtitle: "Curated Custom Collection",
-        description: `Bespoke ${collectionKey} creations freshly added by Dhavitara – Beauty of Tradition.`,
-      },
-    ]);
-  };
-
-  const thambulamEntries = buildEntriesFor(MAIN_COLLECTION_KEYS.THAMBULAM);
-  const jewelleryEntries = buildEntriesFor(MAIN_COLLECTION_KEYS.JEWELLERY);
+    return {
+      key,
+      title: meta.cardTitle || meta.shortLabel,
+      href: meta.href,
+      image: liveCover || meta.coverImage,
+      count: matchingItems.length,
+      alt: `${meta.label} — Dhavitara`,
+    };
+  });
 
   return (
     <section
       id="collections"
-      className="py-16 sm:py-20 bg-cream/80 backdrop-blur-[2px] border-y border-sand-border/80"
+      className="py-14 sm:py-20 bg-cream/85 backdrop-blur-[2px] border-y border-sand-border/80"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
-        <div className="text-center max-w-2xl mx-auto">
-          <span className="text-xs font-semibold uppercase tracking-[0.22em] text-gold-700">
-            Explore By Collection
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Centered Reference-Style Header */}
+        <div className="text-center max-w-2xl mx-auto mb-9 sm:mb-12">
+          <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.22em] text-gold-700">
+            <Sparkles className="w-3.5 h-3.5 text-gold-600" aria-hidden="true" />
+            <span>Dhavitara Heritage</span>
           </span>
-          <h2 className="mt-2 font-serif text-3xl sm:text-4xl font-semibold text-maroon-950">
-            Our Signature Collections
+          <h2 className="mt-2 font-serif text-3xl sm:text-4xl lg:text-[42px] font-semibold tracking-tight text-maroon-950 uppercase">
+            Our Collections
           </h2>
-          <p className="mt-3 text-sm sm:text-base text-ink-muted">
-            From sacred Dhare Muhurta &amp; Bagina trays to heirloom Temple,
-            Kemp, and Antique Gold jewellery, select any category to explore.
+          <p className="mt-2.5 text-sm sm:text-base text-ink-muted leading-relaxed">
+            Discover versatile Karnataka collections that blend sacred
+            tradition, heirloom quality, and timeless design.
           </p>
         </div>
 
-        {/* A. Thambulam & Traditional Wedding Collections */}
-        <CollectionGroup
-          collectionMeta={MAIN_COLLECTIONS[MAIN_COLLECTION_KEYS.THAMBULAM]}
-          entries={thambulamEntries}
-          items={items}
-          gridClassName="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5"
-        />
+        {/* Clean 2-column Mobile / 4-column Desktop Visual Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6">
+          {collectionCards.map((card) => (
+            <Link
+              key={card.key}
+              href={card.href}
+              className="group relative aspect-[4/5] rounded-2xl overflow-hidden border border-gold-300/70 hover:border-gold-500 bg-ivory shadow-[0_10px_28px_rgba(77,13,25,0.09)] hover:shadow-[0_18px_42px_rgba(77,13,25,0.18)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
+            >
+              <GalleryImage
+                src={card.image}
+                alt={card.alt}
+                title={card.title}
+                fill
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
+                className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+              />
 
-        {/* B. Antique & Traditional Jewellery Collections */}
-        <CollectionGroup
-          collectionMeta={MAIN_COLLECTIONS[MAIN_COLLECTION_KEYS.JEWELLERY]}
-          entries={jewelleryEntries}
-          items={items}
-          gridClassName="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-5"
-        />
+              {/* Subtle bottom vignette for crisp pill contrast */}
+              <div className="absolute inset-0 bg-gradient-to-t from-maroon-950/60 via-maroon-950/10 to-transparent pointer-events-none" />
+
+              {/* Live Design Count Pill when products exist */}
+              {card.count > 0 && (
+                <span className="absolute top-2.5 right-2.5 z-10 px-2.5 py-0.5 rounded-full bg-ivory/92 backdrop-blur-xs border border-gold-300/70 text-[10px] sm:text-[11px] font-semibold text-maroon-900 shadow-xs">
+                  {card.count} {card.count === 1 ? "Design" : "Designs"}
+                </span>
+              )}
+
+              {/* Centered Frosted Pill Label at Bottom (matching reference layout) */}
+              <div className="absolute inset-x-2.5 sm:inset-x-3.5 bottom-2.5 sm:bottom-3.5 z-10">
+                <div className="w-full px-2.5 py-2 sm:px-4 sm:py-2.5 rounded-full bg-maroon-950/80 group-hover:bg-maroon-900/95 backdrop-blur-md border border-gold-300/50 text-center transition-colors shadow-md">
+                  <span className="block text-[11px] sm:text-sm font-semibold tracking-wide text-ivory leading-tight truncate">
+                    {card.title}
+                  </span>
+                </div>
+              </div>
+            </Link>
+          ))}
+        </div>
       </div>
     </section>
   );
