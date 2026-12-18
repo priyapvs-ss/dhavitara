@@ -51,13 +51,18 @@ export default function CollectionsShowcase({
           </p>
         </div>
 
-        {/* Clean 2-column Mobile / 4-column Desktop Visual Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6">
+        {/* Single Horizontal Scrollable Row across Mobile, Tablet & Desktop */}
+        <div
+          role="region"
+          aria-label="Our Collections"
+          className="flex flex-nowrap gap-3 sm:gap-5 lg:gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-3 -mb-3 px-0.5"
+          style={{ WebkitOverflowScrolling: "touch" }}
+        >
           {collectionCards.map((card) => (
             <Link
               key={card.key}
               href={card.href}
-              className="group relative aspect-[4/5] rounded-2xl overflow-hidden border border-gold-300/70 hover:border-gold-500 bg-ivory shadow-[0_10px_28px_rgba(77,13,25,0.09)] hover:shadow-[0_18px_42px_rgba(77,13,25,0.18)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
+              className="group relative shrink-0 snap-start w-[43%] sm:w-[31%] lg:w-[calc((100%-4.5rem)/4)] aspect-[4/5] rounded-2xl overflow-hidden border border-gold-300/70 hover:border-gold-500 bg-ivory shadow-[0_8px_22px_rgba(77,13,25,0.09)] hover:shadow-[0_14px_34px_rgba(77,13,25,0.18)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
             >
               {card.image ? (
                 <GalleryImage
@@ -65,7 +70,7 @@ export default function CollectionsShowcase({
                   alt={card.alt}
                   title={card.title}
                   fill
-                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
+                  sizes="(max-width: 640px) 45vw, (max-width: 1024px) 32vw, 25vw"
                   className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                 />
               ) : (

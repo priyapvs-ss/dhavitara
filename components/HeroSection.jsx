@@ -1,7 +1,7 @@
 import { Sparkles } from "lucide-react";
-import HeroCarousel from "./HeroCarousel";
+import HeroBrandShowcase from "./HeroBrandShowcase";
 
-export default function HeroSection({ items = [] }) {
+export default function HeroSection() {
   return (
     <section className="relative overflow-hidden bg-gradient-to-b from-transparent via-transparent to-ivory/35">
       <div className="relative max-w-6xl mx-auto px-5 sm:px-8 lg:px-14 pt-7 pb-10 sm:pt-10 sm:pb-20 lg:pt-12 lg:pb-24">
@@ -77,9 +77,9 @@ export default function HeroSection({ items = [] }) {
             </div>
           </div>
 
-          {/* Right Imagery Column — Dynamic Hero Carousel */}
-          <div className="lg:col-span-6 relative lg:mt-8">
-            <HeroCarousel items={items} />
+          {/* Right Column — Premium Brand Introduction */}
+          <div className="lg:col-span-6 relative lg:mt-4">
+            <HeroBrandShowcase />
           </div>
         </div>
       </div>

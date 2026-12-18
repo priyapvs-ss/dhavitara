@@ -17,7 +17,7 @@ export default async function HomePage() {
 
   return (
     <>
-      <HeroSection items={items} />
+      <HeroSection />
       <CollectionsShowcase collections={collections} items={items} />
       {items.length > 0 && (
         <FeaturedDesigns collections={collections} items={items} />
