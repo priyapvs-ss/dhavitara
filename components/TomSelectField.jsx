@@ -3,8 +3,22 @@
 import { useEffect, useRef } from "react";
 import "tom-select/dist/css/tom-select.css";
 
+function normalizeOption(opt) {
+  if (typeof opt === "string") {
+    return { value: opt, text: opt, meta: "" };
+  }
+  if (opt && typeof opt === "object") {
+    const value = String(opt.value ?? "");
+    const text = String(opt.text ?? opt.label ?? value);
+    const meta = String(opt.meta ?? "");
+    return { value, text, meta };
+  }
+  return null;
+}
+
 /**
  * Reusable Tom Select React wrapper.
+ * Supports string options or `{ value, label/text, meta }` objects.
  * Renders an empty <select> so React never reconciles <option> nodes mutated by Tom Select.
  */
 export default function TomSelectField({
@@ -50,23 +64,27 @@ export default function TomSelectField({
       const { default: TomSelect } = await import("tom-select");
       if (!mounted || !selectEl) return;
 
-      const currentOptions = optionsRef.current || [];
+      const normalized = (optionsRef.current || [])
+        .map(normalizeOption)
+        .filter(Boolean);
       const currentValue = valueRef.current || "";
-      const initialOpts = currentOptions.map((opt) => ({
-        value: opt,
-        text: opt,
-      }));
-      if (currentValue && !currentOptions.includes(currentValue)) {
-        initialOpts.push({ value: currentValue, text: currentValue });
+      if (
+        currentValue &&
+        !normalized.some((item) => item.value === currentValue)
+      ) {
+        normalized.push({ value: currentValue, text: currentValue, meta: "" });
       }
 
       const ts = new TomSelect(selectEl, {
-        options: initialOpts,
+        options: normalized,
         items: currentValue ? [currentValue] : [],
+        valueField: "value",
+        labelField: "text",
+        searchField: ["text", "meta"],
         create: (input) => {
           if (!allowCreateRef.current) return false;
           const trimmed = String(input || "").trim();
-          return trimmed ? { value: trimmed, text: trimmed } : false;
+          return trimmed ? { value: trimmed, text: trimmed, meta: "" } : false;
         },
         createOnBlur: Boolean(allowCreateRef.current),
         persist: false,
@@ -74,6 +92,17 @@ export default function TomSelectField({
         allowEmptyOption: false,
         placeholder: placeholderRef.current,
         render: {
+          option: (data, escape) => {
+            if (data.meta) {
+              return `<div><div class="font-medium text-maroon-950 leading-snug">${escape(
+                data.text
+              )}</div><div class="text-[11px] text-ink-muted mt-0.5 leading-snug">${escape(
+                data.meta
+              )}</div></div>`;
+            }
+            return `<div>${escape(data.text)}</div>`;
+          },
+          item: (data, escape) => `<div>${escape(data.text)}</div>`,
           option_create: (data, escape) =>
             `<div class="create">Add ${escape(createLabelRef.current)}: <strong>${escape(data.input)}</strong>&hellip;</div>`,
           no_results: () =>
@@ -111,13 +140,14 @@ export default function TomSelectField({
     if (!ts) return;
 
     const desiredVal = valueRef.current || "";
+    const normalized = (options || []).map(normalizeOption).filter(Boolean);
     ts.clear(true);
     ts.clearOptions();
-    for (const opt of options) {
-      ts.addOption({ value: opt, text: opt });
+    for (const opt of normalized) {
+      ts.addOption(opt);
     }
-    if (desiredVal && !options.includes(desiredVal)) {
-      ts.addOption({ value: desiredVal, text: desiredVal });
+    if (desiredVal && !normalized.some((opt) => opt.value === desiredVal)) {
+      ts.addOption({ value: desiredVal, text: desiredVal, meta: "" });
     }
     ts.refreshOptions(false);
     if (desiredVal) {
@@ -134,7 +164,7 @@ export default function TomSelectField({
     if (value) {
       if (ts.getValue() !== value) {
         if (!ts.options[value]) {
-          ts.addOption({ value, text: value });
+          ts.addOption({ value, text: value, meta: "" });
         }
         ts.setValue(value, true);
       }

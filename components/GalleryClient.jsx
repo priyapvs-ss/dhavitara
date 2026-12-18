@@ -3,25 +3,13 @@
 import { useState, useMemo, useEffect } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Search, Sparkles, RotateCcw, X, MessageCircle } from "lucide-react";
-import {
-  GALLERY_CATEGORIES,
-  galleryItems,
-  MAIN_COLLECTION_KEYS,
-  VALID_MAIN_COLLECTIONS,
-} from "@/data/gallery";
+import { DEFAULT_COLLECTIONS, GALLERY_CATEGORIES, galleryItems } from "@/data/gallery";
 import { getWhatsAppUrl } from "@/config/site";
 import DesignCard from "./DesignCard";
 import LightboxModal from "./LightboxModal";
 
-const COLLECTION_OPTIONS = [
-  { key: "All", label: "All Collections" },
-  { key: MAIN_COLLECTION_KEYS.THAMBULAM, label: "Thambulam" },
-  { key: MAIN_COLLECTION_KEYS.JEWELLERY, label: "Antique Jewellery" },
-  { key: MAIN_COLLECTION_KEYS.SAREES, label: "Sarees" },
-  { key: MAIN_COLLECTION_KEYS.KURTA_SETS, label: "Kurta Sets" },
-];
-
 export default function GalleryClient({
+  initialCollections = DEFAULT_COLLECTIONS,
   initialItems = galleryItems,
   initialCategories = GALLERY_CATEGORIES,
   categoriesByCollection = {},
@@ -32,12 +20,34 @@ export default function GalleryClient({
   const router = useRouter();
   const pathname = usePathname();
 
+  const activeCollectionsList = useMemo(
+    () =>
+      initialCollections.length > 0 ? initialCollections : DEFAULT_COLLECTIONS,
+    [initialCollections]
+  );
+
+  const collectionOptions = useMemo(
+    () => [
+      { key: "All", label: "All Collections" },
+      ...activeCollectionsList.map((col) => ({
+        key: col.name,
+        label: col.shortLabel || col.name,
+      })),
+    ],
+    [activeCollectionsList]
+  );
+
+  const validCollectionNames = useMemo(
+    () => activeCollectionsList.map((c) => c.name),
+    [activeCollectionsList]
+  );
+
   const collectionParam = searchParams.get("collection");
   const categoryParam = searchParams.get("category");
 
   const resolvedInitialCollection = lockedCollection
     ? lockedCollection
-    : VALID_MAIN_COLLECTIONS.includes(collectionParam)
+    : validCollectionNames.includes(collectionParam)
       ? collectionParam
       : "All";
 
@@ -68,13 +78,13 @@ export default function GalleryClient({
 
   useEffect(() => {
     if (!lockedCollection) {
-      if (VALID_MAIN_COLLECTIONS.includes(collectionParam)) {
+      if (validCollectionNames.includes(collectionParam)) {
         setActiveCollection(collectionParam);
       } else {
         setActiveCollection("All");
       }
     }
-  }, [collectionParam, lockedCollection]);
+  }, [collectionParam, lockedCollection, validCollectionNames]);
 
   useEffect(() => {
     if (categoryParam && categories.includes(categoryParam)) {
@@ -111,11 +121,11 @@ export default function GalleryClient({
 
   const collectionCounts = useMemo(() => {
     const counts = { All: items.length };
-    for (const key of VALID_MAIN_COLLECTIONS) {
-      counts[key] = items.filter((i) => i.mainCollection === key).length;
+    for (const colName of validCollectionNames) {
+      counts[colName] = items.filter((i) => i.mainCollection === colName).length;
     }
     return counts;
-  }, [items]);
+  }, [items, validCollectionNames]);
 
   const categoryCounts = useMemo(() => {
     const counts = { All: collectionItems.length };
@@ -179,7 +189,7 @@ export default function GalleryClient({
             <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted mr-1 shrink-0">
               Collection:
             </span>
-            {COLLECTION_OPTIONS.map((opt) => {
+            {collectionOptions.map((opt) => {
               const isSelected = activeCollection === opt.key;
               return (
                 <button
@@ -259,11 +269,9 @@ export default function GalleryClient({
                 setSelectedIndex(null);
               }}
               placeholder={
-                activeCollection === MAIN_COLLECTION_KEYS.JEWELLERY
-                  ? "Search haram, Kemp, Lakshmi, bangles..."
-                  : activeCollection === MAIN_COLLECTION_KEYS.THAMBULAM
-                    ? "Search brass, silk, Bagina, jasmine..."
-                    : "Search Thambulam, Kemp, haram, silk..."
+                activeCollection && activeCollection !== "All"
+                  ? `Search designs in ${activeCollection}...`
+                  : "Search designs, categories, or materials..."
               }
               aria-label="Search gallery designs"
               className="w-full pl-10 pr-9 py-2.5 rounded-full bg-ivory border border-sand-border text-sm text-ink placeholder:text-ink-muted/60 focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 transition-all"
@@ -336,11 +344,9 @@ export default function GalleryClient({
             {searchQuery.trim()
               ? `We couldn't find any designs matching "${searchQuery}". Try clearing your search or exploring all categories.`
               : collectionItems.length === 0
-                ? activeCollection === MAIN_COLLECTION_KEYS.JEWELLERY
-                  ? "Curated Temple, Kemp, Lakshmi, and Antique Gold jewellery pieces will appear here once added. Contact us on WhatsApp for custom bridal enquiries."
-                  : activeCollection === MAIN_COLLECTION_KEYS.THAMBULAM
-                    ? "Handcrafted Karnataka Thambulam, Bagina, and wedding decor designs will appear here once added. Contact us on WhatsApp for custom orders."
-                    : "New handcrafted Thambulam and Antique Jewellery designs are being added. Enquire directly on WhatsApp for custom orders and previews."
+                ? activeCollection === "All"
+                  ? "New handcrafted Dhavitara designs are being added. Enquire directly on WhatsApp for custom orders and previews."
+                  : `Handcrafted ${activeCollection} designs will appear here once added. Contact us on WhatsApp for custom orders and previews.`
                 : `No designs have been added to ${activeCategory} yet. Browse other categories or contact us on WhatsApp for custom ${activeCategory} requests.`}
           </p>
           <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">

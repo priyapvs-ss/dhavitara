@@ -1,25 +1,51 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { X, MessageCircle, ChevronRight } from "lucide-react";
+import { X, MessageCircle, ChevronRight, ChevronDown } from "lucide-react";
 import BrandLogo from "./BrandLogo";
 import { getWhatsAppUrl } from "@/config/site";
+import { DEFAULT_COLLECTIONS } from "@/data/gallery";
 
-const navLinks = [
-  { label: "Home", href: "/" },
-  { label: "Thambulam", href: "/thambulam" },
-  { label: "Antique Jewellery", href: "/jewellery" },
-  { label: "Sarees", href: "/sarees" },
-  { label: "Kurta Sets", href: "/kurta-sets" },
-  { label: "Contact", href: "/#footer-contact" },
-];
-
-export default function Navbar() {
+export default function Navbar({ collections = DEFAULT_COLLECTIONS }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+
+  const collectionNavLinks = useMemo(
+    () =>
+      (collections.length > 0 ? collections : DEFAULT_COLLECTIONS).map((col) => ({
+        label: col.shortLabel || col.name,
+        href: col.href || `/collections/${col.slug}`,
+        slug: col.slug,
+      })),
+    [collections]
+  );
+
+  // Keep desktop nav clean: show up to 5 inline collection links; overflow into dropdown
+  const primaryDesktopCollections = useMemo(
+    () =>
+      collectionNavLinks.length <= 5
+        ? collectionNavLinks
+        : collectionNavLinks.slice(0, 4),
+    [collectionNavLinks]
+  );
+  const overflowDesktopCollections = useMemo(
+    () =>
+      collectionNavLinks.length <= 5 ? [] : collectionNavLinks.slice(4),
+    [collectionNavLinks]
+  );
+
+  const allMobileLinks = useMemo(
+    () => [
+      { label: "Home", href: "/" },
+      ...collectionNavLinks,
+      { label: "Contact", href: "/#footer-contact" },
+    ],
+    [collectionNavLinks]
+  );
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 16);
@@ -30,6 +56,7 @@ export default function Navbar() {
 
   useEffect(() => {
     setMobileOpen(false);
+    setMoreOpen(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -57,12 +84,11 @@ export default function Navbar() {
     };
   }, [mobileOpen]);
 
-  const isLinkActive = (href) => {
-    if (href === "/") return pathname === "/";
-    if (href === "/thambulam") return pathname.startsWith("/thambulam");
-    if (href === "/jewellery") return pathname.startsWith("/jewellery");
-    if (href === "/sarees") return pathname.startsWith("/sarees");
-    if (href === "/kurta-sets") return pathname.startsWith("/kurta-sets");
+  const isLinkActive = (link) => {
+    if (link.href === "/") return pathname === "/";
+    if (link.href.startsWith("/#")) return false;
+    if (pathname === link.href || pathname.startsWith(`${link.href}/`)) return true;
+    if (link.slug && pathname.startsWith(`/collections/${link.slug}`)) return true;
     return false;
   };
 
@@ -110,9 +136,22 @@ export default function Navbar() {
 
           {/* Desktop Nav */}
           <div className="hidden lg:flex items-center gap-5 xl:gap-7">
-            {navLinks.map((link) => {
-              const isActive = isLinkActive(link.href);
+            <Link
+              href="/"
+              className={`relative text-sm font-medium tracking-wide whitespace-nowrap transition-colors duration-200 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 rounded ${
+                pathname === "/"
+                  ? "text-maroon-800 font-semibold"
+                  : "text-ink-muted hover:text-maroon-800"
+              }`}
+            >
+              Home
+              {pathname === "/" && (
+                <span className="absolute left-0 right-0 -bottom-0.5 h-0.5 bg-gradient-to-r from-gold-500 via-maroon-800 to-gold-500 rounded-full" />
+              )}
+            </Link>
 
+            {primaryDesktopCollections.map((link) => {
+              const isActive = isLinkActive(link);
               return (
                 <Link
                   key={link.href}
@@ -130,6 +169,62 @@ export default function Navbar() {
                 </Link>
               );
             })}
+
+            {overflowDesktopCollections.length > 0 && (
+              <div
+                className="relative"
+                onMouseEnter={() => setMoreOpen(true)}
+                onMouseLeave={() => setMoreOpen(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen((prev) => !prev)}
+                  aria-expanded={moreOpen}
+                  className="inline-flex items-center gap-1 text-sm font-medium tracking-wide whitespace-nowrap py-1 text-ink-muted hover:text-maroon-800 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 rounded"
+                >
+                  <span>More</span>
+                  <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                {moreOpen && (
+                  <div className="absolute left-0 top-full pt-2 w-56 z-50">
+                    <div className="rounded-2xl bg-ivory border border-gold-300/80 shadow-xl py-2">
+                      {overflowDesktopCollections.map((link) => {
+                        const isActive = isLinkActive(link);
+                        return (
+                          <Link
+                            key={link.href}
+                            href={link.href}
+                            onClick={() => setMoreOpen(false)}
+                            className={`block px-4 py-2 text-sm transition-colors ${
+                              isActive
+                                ? "bg-blush-50 text-maroon-900 font-semibold"
+                                : "text-ink-muted hover:bg-cream hover:text-maroon-900"
+                            }`}
+                          >
+                            {link.label}
+                          </Link>
+                        );
+                      })}
+                      <div className="my-1 border-t border-sand-border/70" />
+                      <Link
+                        href="/gallery"
+                        onClick={() => setMoreOpen(false)}
+                        className="block px-4 py-2 text-xs font-semibold uppercase tracking-wider text-gold-700 hover:bg-cream"
+                      >
+                        All Collections
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <Link
+              href="/#footer-contact"
+              className="relative text-sm font-medium tracking-wide whitespace-nowrap transition-colors duration-200 py-1 text-ink-muted hover:text-maroon-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 rounded"
+            >
+              Contact
+            </Link>
           </div>
 
           {/* Right Action: Spacer on mobile (<sm), WhatsApp CTA on sm+ */}
@@ -198,8 +293,8 @@ export default function Navbar() {
             <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-gold-700">
               Explore Collections
             </p>
-            {navLinks.map((link) => {
-              const isActive = isLinkActive(link.href);
+            {allMobileLinks.map((link) => {
+              const isActive = isLinkActive(link);
               return (
                 <Link
                   key={link.href}

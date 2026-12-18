@@ -1,28 +1,42 @@
+import { notFound } from "next/navigation";
 import CollectionCatalogueView from "@/components/CollectionCatalogueView";
 import { siteConfig } from "@/config/site";
-import { MAIN_COLLECTION_KEYS } from "@/data/gallery";
+import { DEFAULT_COLLECTION_IDS } from "@/data/gallery";
 import { getMergedGalleryData } from "@/lib/gallery-service";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "Antique & Traditional Jewellery Collections",
-  description: `Explore antique gold, temple jewellery, Kemp stone chokers, Lakshmi harams, Nakshi bangles, jhumkas, and Karnataka bridal jewellery sets by ${siteConfig.brandTitle}.`,
-};
+export async function generateMetadata() {
+  const { collections } = await getMergedGalleryData();
+  const col = collections.find(
+    (c) => c.collectionId === DEFAULT_COLLECTION_IDS.JEWELLERY || c.slug === "jewellery"
+  );
+  if (!col) return { title: "Collection Not Found" };
+  return {
+    title: col.title || col.name,
+    description: col.description || siteConfig.description,
+  };
+}
 
 export default async function JewelleryPage() {
-  const { items, categories, categoriesByCollection } =
+  const { collections, items, categories, categoriesByCollection } =
     await getMergedGalleryData();
+
+  const col = collections.find(
+    (c) => c.collectionId === DEFAULT_COLLECTION_IDS.JEWELLERY || c.slug === "jewellery"
+  );
+  if (!col) notFound();
 
   return (
     <CollectionCatalogueView
-      eyebrow="Heirloom Craftsmanship"
-      title="Antique & Traditional Jewellery Collections"
-      description="Discover close-up curated Antique Gold, Temple, Kemp Stone, and Lakshmi Jewellery — from regal Kasu Harams and Nakshi bangles to jhumkas, Netti Chutti head ornaments, and complete Karnataka bridal ensembles."
+      eyebrow={col.eyebrow || "Heirloom Craftsmanship"}
+      title={col.title || col.name}
+      description={col.description}
+      collections={collections}
       items={items}
       categories={categories}
       categoriesByCollection={categoriesByCollection}
-      lockedCollection={MAIN_COLLECTION_KEYS.JEWELLERY}
+      lockedCollection={col.name}
     />
   );
 }

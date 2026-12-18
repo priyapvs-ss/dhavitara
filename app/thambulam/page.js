@@ -1,28 +1,42 @@
+import { notFound } from "next/navigation";
 import CollectionCatalogueView from "@/components/CollectionCatalogueView";
 import { siteConfig } from "@/config/site";
-import { MAIN_COLLECTION_KEYS } from "@/data/gallery";
+import { DEFAULT_COLLECTION_IDS } from "@/data/gallery";
 import { getMergedGalleryData } from "@/lib/gallery-service";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "Thambulam & Traditional Wedding Collections",
-  description: `Explore handcrafted Karnataka Wedding Thambulam plates, Bagina arrangements, return gifts, and ceremonial gift trays by ${siteConfig.brandTitle}.`,
-};
+export async function generateMetadata() {
+  const { collections } = await getMergedGalleryData();
+  const col = collections.find(
+    (c) => c.collectionId === DEFAULT_COLLECTION_IDS.THAMBULAM || c.slug === "thambulam"
+  );
+  if (!col) return { title: "Collection Not Found" };
+  return {
+    title: col.title || col.name,
+    description: col.description || siteConfig.description,
+  };
+}
 
 export default async function ThambulamPage() {
-  const { items, categories, categoriesByCollection } =
+  const { collections, items, categories, categoriesByCollection } =
     await getMergedGalleryData();
+
+  const col = collections.find(
+    (c) => c.collectionId === DEFAULT_COLLECTION_IDS.THAMBULAM || c.slug === "thambulam"
+  );
+  if (!col) notFound();
 
   return (
     <CollectionCatalogueView
-      eyebrow="Karnataka Ceremonial Artistry"
-      title="Thambulam & Traditional Wedding Collections"
-      description="Explore handcrafted Karnataka Wedding Thambulam plates, Tambula & Bagina arrangements, traditional gift trays, and auspicious return gifts styled with Mysore Silk, fresh Mysore Mallige, and antique brass."
+      eyebrow={col.eyebrow || "Karnataka Ceremonial Artistry"}
+      title={col.title || col.name}
+      description={col.description}
+      collections={collections}
       items={items}
       categories={categories}
       categoriesByCollection={categoriesByCollection}
-      lockedCollection={MAIN_COLLECTION_KEYS.THAMBULAM}
+      lockedCollection={col.name}
     />
   );
 }

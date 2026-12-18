@@ -1,30 +1,15 @@
 import { NextResponse } from "next/server";
-import { revalidatePath, revalidateTag } from "next/cache";
 import { getAdminSession } from "@/lib/auth";
+import { resolveCollectionForItem } from "@/data/gallery";
 import {
-  inferMainCollection,
-  requiresClothType,
-  VALID_MAIN_COLLECTIONS,
-} from "@/data/gallery";
-import {
-  CLOUDINARY_CACHE_TAG,
   getCloudinaryConfigStatus,
   getCloudinaryStore,
   sanitizeProductId,
 } from "@/lib/cloudinary";
+import { getMergedCollections } from "@/lib/gallery-service";
+import { revalidateAllGalleryAndCollections } from "@/lib/revalidation";
 
 export const dynamic = "force-dynamic";
-
-function revalidateAllViews() {
-  revalidateTag(CLOUDINARY_CACHE_TAG);
-  revalidatePath("/");
-  revalidatePath("/gallery");
-  revalidatePath("/thambulam");
-  revalidatePath("/jewellery");
-  revalidatePath("/sarees");
-  revalidatePath("/kurta-sets");
-  revalidatePath("/admin");
-}
 
 function resolveTargetIds(routeId, candidateIds) {
   const rawList =
@@ -58,8 +43,11 @@ export async function PATCH(request, context) {
       );
     }
 
+    const collections = await getMergedCollections({ bypassCache: true });
+
     const { id } = await context.params;
     const body = await request.json().catch(() => ({}));
+    const rawCollectionId = String(body.collectionId || "").trim();
     const rawMainCollection = String(body.mainCollection || "").trim();
     const name = String(body.name || "").trim();
     const rawCategory = String(body.category || "").trim();
@@ -68,6 +56,7 @@ export async function PATCH(request, context) {
     const description = String(body.description || "").trim();
     const tag = String(body.tag || "").trim();
     const featured = Boolean(body.featured);
+    const archived = Boolean(body.archived);
     const uploadedAt = body.uploadedAt ? String(body.uploadedAt).trim() : null;
     const productId = sanitizeProductId(body.productId) || sanitizeProductId(id);
 
@@ -87,9 +76,14 @@ export async function PATCH(request, context) {
       );
     }
 
-    if (!rawMainCollection || !VALID_MAIN_COLLECTIONS.includes(rawMainCollection)) {
+    const targetCollection = resolveCollectionForItem(
+      { collectionId: rawCollectionId, mainCollection: rawMainCollection, category: rawCategory },
+      collections
+    );
+
+    if (!targetCollection || (!rawCollectionId && !rawMainCollection)) {
       return NextResponse.json(
-        { error: "Main collection is required." },
+        { error: "Please select a valid active collection." },
         { status: 400 }
       );
     }
@@ -101,38 +95,24 @@ export async function PATCH(request, context) {
       );
     }
 
-    const isClothCollection = requiresClothType(rawMainCollection);
-    const category = isClothCollection ? clothType || rawCategory : rawCategory;
+    const usesClothType = Boolean(targetCollection.usesClothType);
+    const category = usesClothType ? clothType || rawCategory : rawCategory;
 
-    if (isClothCollection && !clothType) {
+    if (usesClothType && !clothType && !rawCategory) {
       return NextResponse.json(
-        { error: `Cloth type is required for ${rawMainCollection}.` },
+        { error: `${targetCollection.fieldLabel || "Cloth type"} is required for ${targetCollection.name}.` },
         { status: 400 }
       );
     }
     if (!category || category.toLowerCase() === "all") {
       return NextResponse.json(
-        { error: "Subcategory is required." },
+        { error: `${targetCollection.fieldLabel || "Subcategory"} is required.` },
         { status: 400 }
       );
     }
-
-    const mainCollection = inferMainCollection(category, rawMainCollection);
     if (!price) {
       return NextResponse.json(
         { error: "Price is required." },
-        { status: 400 }
-      );
-    }
-    if (!tag) {
-      return NextResponse.json(
-        { error: "Badge tag is required." },
-        { status: 400 }
-      );
-    }
-    if (!description) {
-      return NextResponse.json(
-        { error: "Description is required." },
         { status: 400 }
       );
     }
@@ -153,14 +133,16 @@ export async function PATCH(request, context) {
       const updated = await store.updateImage(targetPublicId, {
         productId,
         photoIndex,
-        mainCollection,
+        collectionId: targetCollection.collectionId,
+        mainCollection: targetCollection.name,
         name,
         category,
-        clothType: requiresClothType(mainCollection) ? clothType : "",
+        clothType: usesClothType ? clothType || category : "",
         price,
         description,
         tag,
         featured,
+        archived,
         uploadedAt: photoMeta?.uploadedAt || uploadedAt,
       });
 
@@ -176,7 +158,7 @@ export async function PATCH(request, context) {
       );
     }
 
-    revalidateAllViews();
+    revalidateAllGalleryAndCollections(collections.map((c) => c.slug));
     return NextResponse.json({
       item: updatedItems[0],
       items: updatedItems,
@@ -248,7 +230,8 @@ export async function DELETE(request, context) {
       );
     }
 
-    revalidateAllViews();
+    const collections = await getMergedCollections({ bypassCache: true });
+    revalidateAllGalleryAndCollections(collections.map((c) => c.slug));
     return NextResponse.json({ deletedId: id, deletedIds });
   } catch (err) {
     return NextResponse.json(

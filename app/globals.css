@@ -117,7 +117,15 @@ body {
   color: var(--color-ink);
   box-shadow: none;
   min-height: 42px;
+  max-width: 100%;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ts-wrapper.single .ts-control > .item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: calc(100% - 1.5rem);
 }
 
 .ts-wrapper.single.focus .ts-control {
@@ -146,10 +154,13 @@ body {
   border-radius: 0.875rem;
   box-shadow: 0 14px 36px rgba(77, 13, 25, 0.12);
   margin-top: 6px;
-  max-height: 240px;
+  width: 100%;
+  max-width: 100%;
+  max-height: 260px;
   overflow-y: auto;
+  overflow-x: hidden;
   font-size: 0.875rem;
-  z-index: 50;
+  z-index: 60;
 }
 
 .ts-dropdown .option,
@@ -157,6 +168,8 @@ body {
 .ts-dropdown .no-results {
   padding: 0.625rem 1rem;
   color: var(--color-ink);
+  white-space: normal;
+  word-break: break-word;
 }
 
 .ts-dropdown .option:hover,

@@ -36,7 +36,9 @@ export default function HeroCarousel({ items = [] }) {
     };
 
     // 1. Expand ALL photos from every admin-uploaded Cloudinary product so every angle rotates in the slider
-    const uploadedProducts = items.filter((item) => item.source === "cloudinary");
+    const uploadedProducts = items.filter(
+      (item) => item.source === "cloudinary" && !item.archived
+    );
     for (const product of uploadedProducts) {
       const productPhotos =
         Array.isArray(product.images) && product.images.length > 0
@@ -58,25 +60,14 @@ export default function HeroCarousel({ items = [] }) {
       });
     }
 
-    // 2. Include signature hero Thambulam centerpiece
+    // 2. Include signature hero centerpiece
     pushSlide(HERO_FALLBACK_SLIDE);
 
-    // 3. Interleave curated Thambulam and Antique Jewellery items so both collections always rotate
-    const thambulamLocal = items.filter(
-      (i) =>
-        i.source !== "cloudinary" &&
-        i.mainCollection === MAIN_COLLECTION_KEYS.THAMBULAM
-    );
-    const jewelleryLocal = items.filter(
-      (i) =>
-        i.source !== "cloudinary" &&
-        i.mainCollection === MAIN_COLLECTION_KEYS.JEWELLERY
-    );
-
-    const maxLen = Math.max(thambulamLocal.length, jewelleryLocal.length);
-    for (let i = 0; i < maxLen; i++) {
-      if (jewelleryLocal[i]) pushSlide(jewelleryLocal[i]);
-      if (thambulamLocal[i]) pushSlide(thambulamLocal[i]);
+    // 3. Include any non-cloudinary items dynamically
+    for (const item of items) {
+      if (item.source !== "cloudinary" && !item.archived) {
+        pushSlide(item);
+      }
     }
 
     return result.length > 0 ? result : [HERO_FALLBACK_SLIDE];

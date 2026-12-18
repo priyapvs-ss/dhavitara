@@ -3,14 +3,20 @@ import { getMergedGalleryData } from "@/lib/gallery-service";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request) {
   try {
-    const data = await getMergedGalleryData();
+    const includeArchived =
+      request.nextUrl?.searchParams?.get("includeArchived") === "true";
+    const data = await getMergedGalleryData({ bypassCache: includeArchived });
+
     return NextResponse.json(
       {
+        collections: data.collections,
         items: data.items,
+        ...(includeArchived ? { archivedItems: data.archivedItems } : {}),
         categories: data.categories,
         categoriesByCollection: data.categoriesByCollection,
+        adminCategoriesByCollection: data.adminCategoriesByCollection,
         cloudConfigured: data.cloudConfigured,
       },
       {

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Cormorant_Garamond, Plus_Jakarta_Sans } from "next/font/google";
 import Image from "next/image";
 import { siteConfig } from "@/config/site";
+import { getMergedCollections } from "@/lib/gallery-service";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
@@ -46,7 +47,9 @@ export const metadata = {
   },
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  const collections = await getMergedCollections();
+
   return (
     <html
       lang="en"
@@ -87,7 +90,7 @@ export default function RootLayout({ children }) {
         </div>
 
         <div className="relative z-10 min-h-screen flex flex-col">
-          <Navbar />
+          <Navbar collections={collections} />
           <main className="flex-1">{children}</main>
           <Footer />
         </div>

@@ -1,19 +1,15 @@
 import { NextResponse } from "next/server";
-import { revalidatePath, revalidateTag } from "next/cache";
 import { getAdminSession } from "@/lib/auth";
+import { resolveCollectionForItem } from "@/data/gallery";
 import {
-  inferMainCollection,
-  requiresClothType,
-  VALID_MAIN_COLLECTIONS,
-} from "@/data/gallery";
-import {
-  CLOUDINARY_CACHE_TAG,
   getCloudinaryConfigStatus,
   getCloudinaryStore,
   MAX_IMAGE_SIZE_BYTES,
   sanitizeProductId,
   validateImageBuffer,
 } from "@/lib/cloudinary";
+import { getMergedCollections } from "@/lib/gallery-service";
+import { revalidateAllGalleryAndCollections } from "@/lib/revalidation";
 
 export const dynamic = "force-dynamic";
 
@@ -37,8 +33,11 @@ export async function POST(request) {
       );
     }
 
+    const collections = await getMergedCollections({ bypassCache: true });
+
     const formData = await request.formData();
     const file = formData.get("file");
+    const rawCollectionId = String(formData.get("collectionId") || "").trim();
     const rawMainCollection = String(formData.get("mainCollection") || "").trim();
     const rawProductId = formData.get("productId");
     const rawPhotoIndex = formData.get("photoIndex");
@@ -50,9 +49,14 @@ export async function POST(request) {
     const tag = String(formData.get("tag") || "").trim();
     const featured = formData.get("featured") === "true";
 
-    if (!rawMainCollection || !VALID_MAIN_COLLECTIONS.includes(rawMainCollection)) {
+    const targetCollection = resolveCollectionForItem(
+      { collectionId: rawCollectionId, mainCollection: rawMainCollection, category: rawCategory },
+      collections
+    );
+
+    if (!targetCollection || (!rawCollectionId && !rawMainCollection)) {
       return NextResponse.json(
-        { error: "Main collection is required." },
+        { error: "Please select a valid active collection." },
         { status: 400 }
       );
     }
@@ -64,37 +68,24 @@ export async function POST(request) {
       );
     }
 
-    const isClothCollection = requiresClothType(rawMainCollection);
-    const category = isClothCollection ? clothType || rawCategory : rawCategory;
+    const usesClothType = Boolean(targetCollection.usesClothType);
+    const category = usesClothType ? clothType || rawCategory : rawCategory;
 
-    if (isClothCollection && !clothType) {
+    if (usesClothType && !clothType && !rawCategory) {
       return NextResponse.json(
-        { error: `Cloth type is required for ${rawMainCollection}.` },
+        { error: `${targetCollection.fieldLabel || "Cloth type"} is required for ${targetCollection.name}.` },
         { status: 400 }
       );
     }
     if (!category || category.toLowerCase() === "all") {
       return NextResponse.json(
-        { error: "Subcategory is required." },
+        { error: `${targetCollection.fieldLabel || "Subcategory"} is required.` },
         { status: 400 }
       );
     }
-    const mainCollection = inferMainCollection(category, rawMainCollection);
     if (!price) {
       return NextResponse.json(
         { error: "Price is required." },
-        { status: 400 }
-      );
-    }
-    if (!tag) {
-      return NextResponse.json(
-        { error: "Badge tag is required." },
-        { status: 400 }
-      );
-    }
-    if (!description) {
-      return NextResponse.json(
-        { error: "Description is required." },
         { status: 400 }
       );
     }
@@ -132,27 +123,21 @@ export async function POST(request) {
     const created = await store.uploadImage({
       buffer,
       mimeType: file.type,
-      mainCollection,
+      collectionId: targetCollection.collectionId,
+      mainCollection: targetCollection.name,
       productId,
       photoIndex,
       name,
       category,
-      clothType: requiresClothType(mainCollection) ? clothType : "",
+      clothType: usesClothType ? clothType || category : "",
       price,
       description,
       tag,
       featured,
+      archived: false,
     });
 
-    revalidateTag(CLOUDINARY_CACHE_TAG);
-    revalidatePath("/");
-    revalidatePath("/gallery");
-    revalidatePath("/thambulam");
-    revalidatePath("/jewellery");
-    revalidatePath("/sarees");
-    revalidatePath("/kurta-sets");
-    revalidatePath("/admin");
-
+    revalidateAllGalleryAndCollections([targetCollection.slug]);
     return NextResponse.json({ item: created }, { status: 201 });
   } catch (err) {
     return NextResponse.json(

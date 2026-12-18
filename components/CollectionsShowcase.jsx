@@ -1,27 +1,34 @@
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
-import {
-  galleryItems,
-  MAIN_COLLECTIONS,
-  VALID_MAIN_COLLECTIONS,
-} from "@/data/gallery";
+import { DEFAULT_COLLECTIONS, galleryItems } from "@/data/gallery";
 import GalleryImage from "./GalleryImage";
 
-export default function CollectionsShowcase({ items = galleryItems }) {
-  const collectionCards = VALID_MAIN_COLLECTIONS.map((key) => {
-    const meta = MAIN_COLLECTIONS[key];
-    const matchingItems = items.filter((item) => item.mainCollection === key);
-    const liveCover = matchingItems[0]?.image || matchingItems[0]?.imageUrl;
+export default function CollectionsShowcase({
+  collections = DEFAULT_COLLECTIONS,
+  items = galleryItems,
+}) {
+  const activeCollections =
+    collections.length > 0 ? collections : DEFAULT_COLLECTIONS;
+
+  const collectionCards = activeCollections.map((meta) => {
+    const matchingItems = items.filter(
+      (item) =>
+        item.collectionId === meta.collectionId ||
+        item.mainCollection === meta.name
+    );
 
     return {
-      key,
-      title: meta.cardTitle || meta.shortLabel,
-      href: meta.href,
-      image: liveCover || meta.coverImage,
+      key: meta.collectionId || meta.slug || meta.name,
+      title: meta.cardTitle || meta.shortLabel || meta.name,
+      href: meta.href || `/collections/${meta.slug}`,
+      // Display only the collection's own configured cover image; never substitute a random image
+      image: meta.coverImage || "",
       count: matchingItems.length,
-      alt: `${meta.label} — Dhavitara`,
+      alt: `${meta.title || meta.name} — Dhavitara`,
     };
   });
+
+  if (collectionCards.length === 0) return null;
 
   return (
     <section
@@ -52,14 +59,23 @@ export default function CollectionsShowcase({ items = galleryItems }) {
               href={card.href}
               className="group relative aspect-[4/5] rounded-2xl overflow-hidden border border-gold-300/70 hover:border-gold-500 bg-ivory shadow-[0_10px_28px_rgba(77,13,25,0.09)] hover:shadow-[0_18px_42px_rgba(77,13,25,0.18)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
             >
-              <GalleryImage
-                src={card.image}
-                alt={card.alt}
-                title={card.title}
-                fill
-                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
-                className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-              />
+              {card.image ? (
+                <GalleryImage
+                  src={card.image}
+                  alt={card.alt}
+                  title={card.title}
+                  fill
+                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 25vw"
+                  className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                />
+              ) : (
+                <div className="absolute inset-0 bg-gradient-to-br from-cream via-ivory to-blush-50 flex flex-col items-center justify-center p-4 text-center">
+                  <Sparkles className="w-6 h-6 text-gold-600/70 mb-2" aria-hidden="true" />
+                  <span className="font-serif text-lg font-semibold text-maroon-900/80">
+                    {card.title}
+                  </span>
+                </div>
+              )}
 
               {/* Subtle bottom vignette for crisp pill contrast */}
               <div className="absolute inset-0 bg-gradient-to-t from-maroon-950/60 via-maroon-950/10 to-transparent pointer-events-none" />
@@ -71,7 +87,7 @@ export default function CollectionsShowcase({ items = galleryItems }) {
                 </span>
               )}
 
-              {/* Centered Frosted Pill Label at Bottom (matching reference layout) */}
+              {/* Centered Frosted Pill Label at Bottom */}
               <div className="absolute inset-x-2.5 sm:inset-x-3.5 bottom-2.5 sm:bottom-3.5 z-10">
                 <div className="w-full px-2.5 py-2 sm:px-4 sm:py-2.5 rounded-full bg-maroon-950/80 group-hover:bg-maroon-900/95 backdrop-blur-md border border-gold-300/50 text-center transition-colors shadow-md">
                   <span className="block text-[11px] sm:text-sm font-semibold tracking-wide text-ivory leading-tight truncate">

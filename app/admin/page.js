@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Admin Panel",
   description:
-    "Secure admin gallery management for Dhavitara – Beauty of Tradition (Thambulam, Antique Jewellery, Sarees & Kurta Sets).",
+    "Secure admin collection and gallery management for Dhavitara – Beauty of Tradition.",
   robots: {
     index: false,
     follow: false,
@@ -20,15 +20,17 @@ export default async function AdminPage() {
   const session = await getAdminSession();
   const cloudStatus = getCloudinaryConfigStatus();
 
+  let collections = [];
   let cloudItems = [];
-  let categories = [];
-  let categoriesByCollection = {};
+  let archivedItems = [];
+  let adminCategoriesByCollection = {};
 
   if (session) {
     const galleryData = await getMergedGalleryData({ bypassCache: true });
+    collections = galleryData.collections;
     cloudItems = galleryData.dynamicItems;
-    categories = galleryData.categories;
-    categoriesByCollection = galleryData.categoriesByCollection;
+    archivedItems = galleryData.archivedItems || [];
+    adminCategoriesByCollection = galleryData.adminCategoriesByCollection || {};
   }
 
   return (
@@ -46,9 +48,10 @@ export default async function AdminPage() {
               ? cloudStatus
               : { configured: cloudStatus.configured, missing: [] }
           }
+          initialCollections={collections}
           initialCloudItems={cloudItems}
-          initialCategories={categories}
-          initialCategoriesByCollection={categoriesByCollection}
+          initialArchivedItems={archivedItems}
+          initialCategoriesByCollection={adminCategoriesByCollection}
         />
       </div>
     </section>

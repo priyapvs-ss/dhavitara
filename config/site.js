@@ -31,15 +31,15 @@ export function getWhatsAppUrl(designName, mainCollection) {
   let message;
 
   if (designName) {
-    if (mainCollection && mainCollection !== "Thambulam") {
+    if (mainCollection) {
       message = `Hi, I visited Dhavitara – Beauty of Tradition. I am interested in the ${designName} from your ${mainCollection} collection. Please share the price and details.`;
     } else {
-      message = `Hi, I visited your Thambulam Decor Gallery website. I am interested in the ${designName}. Please share the price and details.`;
+      message = `Hi, I visited Dhavitara – Beauty of Tradition. I am interested in the ${designName}. Please share the price and details.`;
     }
   } else if (mainCollection) {
     message = `Hi, I visited Dhavitara – Beauty of Tradition. I would like to enquire about your ${mainCollection} collection.`;
   } else {
-    message = `Hi, I visited Dhavitara – Beauty of Tradition. I would like to enquire about your Thambulam, Antique Jewellery, Sarees, and Kurta Sets collections.`;
+    message = `Hi, I visited Dhavitara – Beauty of Tradition. I would like to enquire about your curated traditional collections.`;
   }
 
   return `https://wa.me/${siteConfig.whatsappNumber}?text=${encodeURIComponent(message)}`;

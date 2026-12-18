@@ -1,0 +1,14 @@
+{
+  "components\\TomSelectField.jsx -> tom-select": {
+    "id": "components\\TomSelectField.jsx -> tom-select",
+    "files": [
+      "static/chunks/_app-pages-browser_node_modules_tom-select_dist_esm_tom-select_complete_js.js"
+    ]
+  },
+  "node_modules\\next\\dist\\client\\dev\\hot-reloader\\app\\use-websocket.js -> @vercel/turbopack-ecmascript-runtime/browser/dev/hmr-client/hmr-client.ts": {
+    "id": "node_modules\\next\\dist\\client\\dev\\hot-reloader\\app\\use-websocket.js -> @vercel/turbopack-ecmascript-runtime/browser/dev/hmr-client/hmr-client.ts",
+    "files": [
+      "static/chunks/_app-pages-browser_node_modules_next_dist_client_dev_noop-turbopack-hmr_js.js"
+    ]
+  }
+}

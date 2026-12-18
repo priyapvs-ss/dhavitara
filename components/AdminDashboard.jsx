@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Lock,
   Upload,
@@ -20,74 +21,74 @@ import {
   X,
   Star,
   Plus,
+  Layers,
+  FolderPlus,
+  Archive,
+  RotateCcw,
 } from "lucide-react";
-import {
-  CLOTH_TYPES_BY_COLLECTION,
-  JEWELLERY_CATEGORIES,
-  KURTA_CATEGORIES,
-  MAIN_COLLECTION_KEYS,
-  requiresClothType,
-  SAREES_CATEGORIES,
-  THAMBULAM_CATEGORIES,
-  VALID_MAIN_COLLECTIONS,
-} from "@/data/gallery";
+import { getCollectionHref, resolveCollectionForItem } from "@/data/gallery";
 import GalleryImage from "./GalleryImage";
 import TomSelectField from "./TomSelectField";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-const COLLECTION_TABS = [
-  { key: MAIN_COLLECTION_KEYS.THAMBULAM, label: "Thambulam" },
-  { key: MAIN_COLLECTION_KEYS.JEWELLERY, label: "Antique Jewellery" },
-  { key: MAIN_COLLECTION_KEYS.SAREES, label: "Sarees" },
-  { key: MAIN_COLLECTION_KEYS.KURTA_SETS, label: "Kurta Sets" },
-];
-
-function mergeCategoryOptions(baseList, extraList = []) {
+function mergeCategoryOptions(baseList = [], extraList = []) {
   const seen = new Set();
   const merged = [];
   for (const c of [...baseList, ...extraList]) {
-    if (c && c !== "All" && !seen.has(c)) {
-      seen.add(c);
-      merged.push(c);
+    const clean = String(c || "").trim();
+    if (clean && clean.toLowerCase() !== "all" && !seen.has(clean.toLowerCase())) {
+      seen.add(clean.toLowerCase());
+      merged.push(clean);
     }
   }
   return merged;
 }
 
-function getDefaultCategoriesMap(initialMap = {}) {
-  return {
-    [MAIN_COLLECTION_KEYS.THAMBULAM]: mergeCategoryOptions(
-      THAMBULAM_CATEGORIES,
-      initialMap[MAIN_COLLECTION_KEYS.THAMBULAM]
-    ),
-    [MAIN_COLLECTION_KEYS.JEWELLERY]: mergeCategoryOptions(
-      JEWELLERY_CATEGORIES,
-      initialMap[MAIN_COLLECTION_KEYS.JEWELLERY]
-    ),
-    [MAIN_COLLECTION_KEYS.SAREES]: mergeCategoryOptions(
-      SAREES_CATEGORIES,
-      initialMap[MAIN_COLLECTION_KEYS.SAREES]
-    ),
-    [MAIN_COLLECTION_KEYS.KURTA_SETS]: mergeCategoryOptions(
-      KURTA_CATEGORIES,
-      initialMap[MAIN_COLLECTION_KEYS.KURTA_SETS]
-    ),
-  };
+function buildCategoriesMap(
+  collectionsList = [],
+  serverMap = {},
+  itemsList = []
+) {
+  const map = {};
+  for (const col of collectionsList) {
+    const fromServer = serverMap[col.name] || [];
+    const fromItems = itemsList
+      .filter((item) => {
+        const matched = resolveCollectionForItem(item, collectionsList);
+        return matched?.collectionId === col.collectionId;
+      })
+      .flatMap((item) => [item.category, item.clothType])
+      .filter(Boolean);
+
+    map[col.collectionId] = mergeCategoryOptions(
+      col.subcategories || [],
+      [...fromServer, ...fromItems]
+    );
+  }
+  return map;
 }
 
 function generateProductId() {
   return `prod-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function getCollectionAccentHref(col) {
+  return col?.href || getCollectionHref(col);
+}
+
 export default function AdminDashboard({
   initialSession,
   initialAuthConfigured,
   initialCloudStatus,
+  initialCollections = [],
   initialCloudItems = [],
+  initialArchivedItems = [],
   initialCategoriesByCollection = {},
 }) {
+  const router = useRouter();
+
   // Auth state
   const [authenticated, setAuthenticated] = useState(
     Boolean(initialSession?.authenticated)
@@ -99,12 +100,22 @@ export default function AdminDashboard({
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState("");
 
-  // Cloudinary status & grouped products state
+  // Studio section tab: "products" | "collections"
+  const [studioTab, setStudioTab] = useState("products");
+
+  // Cloudinary status, collections & grouped products state
   const [cloudStatus, setCloudStatus] = useState(initialCloudStatus);
+  const [collections, setCollections] = useState(initialCollections);
   const [cloudItems, setCloudItems] = useState(initialCloudItems);
+  const [archivedItems, setArchivedItems] = useState(initialArchivedItems);
   const [categoriesMap, setCategoriesMap] = useState(() =>
-    getDefaultCategoriesMap(initialCategoriesByCollection)
+    buildCategoriesMap(
+      initialCollections,
+      initialCategoriesByCollection,
+      initialCloudItems
+    )
   );
+  // Filter: "All" | "archived" | <collectionId>
   const [cloudFilter, setCloudFilter] = useState("All");
 
   // Upload mode: "new" (new grouped product) | "existing" (append photos to existing product)
@@ -113,7 +124,7 @@ export default function AdminDashboard({
 
   // Upload form state (1 or multiple photos grouped under ONE product; no default auto-selected)
   const [uploadQueue, setUploadQueue] = useState([]);
-  const [mainCollection, setMainCollection] = useState("");
+  const [selectedCollectionId, setSelectedCollectionId] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [clothType, setClothType] = useState("");
   const [designName, setDesignName] = useState("");
@@ -126,9 +137,9 @@ export default function AdminDashboard({
   const [uploadSummary, setUploadSummary] = useState(null);
   const [feedback, setFeedback] = useState(null);
 
-  // Edit modal state
+  // Edit Product modal state
   const [editTarget, setEditTarget] = useState(null);
-  const [editCollection, setEditCollection] = useState("");
+  const [editCollectionId, setEditCollectionId] = useState("");
   const [editCategory, setEditCategory] = useState("");
   const [editClothType, setEditClothType] = useState("");
   const [editName, setEditName] = useState("");
@@ -141,15 +152,37 @@ export default function AdminDashboard({
   const [removingPhotoId, setRemovingPhotoId] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Delete confirmation modal state
+  // Delete Product modal state
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  // Create / Edit Collection modal state
+  const [collectionModalOpen, setCollectionModalOpen] = useState(false);
+  const [editingCollection, setEditingCollection] = useState(null);
+  const [colName, setColName] = useState("");
+  const [colSubtitle, setColSubtitle] = useState("");
+  const [colDescription, setColDescription] = useState("");
+  const [colUsesClothType, setColUsesClothType] = useState(false);
+  const [colSubcategories, setColSubcategories] = useState([]);
+  const [colSubcategoryDraft, setColSubcategoryDraft] = useState("");
+  const [colCoverFile, setColCoverFile] = useState(null);
+  const [colCoverPreview, setColCoverPreview] = useState("");
+  const [colErrors, setColErrors] = useState({});
+  const [savingCollection, setSavingCollection] = useState(false);
+
+  // Safe Delete Collection modal state
+  const [deleteColTarget, setDeleteColTarget] = useState(null);
+  const [deleteColMode, setDeleteColMode] = useState("reassign");
+  const [deleteColTargetId, setDeleteColTargetId] = useState("");
+  const [deletingCollection, setDeletingCollection] = useState(false);
+
   const fileInputRef = useRef(null);
+  const coverInputRef = useRef(null);
   const uploadCardRef = useRef(null);
   const appendNextSelectRef = useRef(false);
   const batchProductIdRef = useRef(null);
   const queueUrlsRef = useRef(new Set());
+  const coverPreviewObjectUrlRef = useRef(null);
 
   useEffect(() => {
     const urls = queueUrlsRef.current;
@@ -158,8 +191,34 @@ export default function AdminDashboard({
         URL.revokeObjectURL(url);
       }
       urls.clear();
+      if (coverPreviewObjectUrlRef.current) {
+        URL.revokeObjectURL(coverPreviewObjectUrlRef.current);
+      }
     };
   }, []);
+
+  // Keep selectedCollectionId valid when collections list updates
+  useEffect(() => {
+    if (
+      selectedCollectionId &&
+      !collections.some((c) => c.collectionId === selectedCollectionId)
+    ) {
+      setSelectedCollectionId("");
+      setSelectedCategory("");
+      setClothType("");
+    }
+  }, [collections, selectedCollectionId]);
+
+  // Keep cloudFilter valid if filtered collection was deleted
+  useEffect(() => {
+    if (
+      cloudFilter !== "All" &&
+      cloudFilter !== "archived" &&
+      !collections.some((c) => c.collectionId === cloudFilter)
+    ) {
+      setCloudFilter("All");
+    }
+  }, [collections, cloudFilter]);
 
   // Keep targetProductId valid when cloudItems updates without auto-selecting a default
   useEffect(() => {
@@ -176,6 +235,17 @@ export default function AdminDashboard({
     }
   }, [cloudItems, targetProductId, uploadMode]);
 
+  const selectedCollection = useMemo(
+    () =>
+      collections.find((c) => c.collectionId === selectedCollectionId) || null,
+    [collections, selectedCollectionId]
+  );
+
+  const editSelectedCollection = useMemo(
+    () => collections.find((c) => c.collectionId === editCollectionId) || null,
+    [collections, editCollectionId]
+  );
+
   const selectedExistingProduct = useMemo(
     () =>
       cloudItems.find(
@@ -184,33 +254,66 @@ export default function AdminDashboard({
     [cloudItems, targetProductId]
   );
 
-  const activeSubcategories = useMemo(
-    () => (mainCollection ? categoriesMap[mainCollection] || [] : []),
-    [categoriesMap, mainCollection]
+  const existingProductOptions = useMemo(
+    () =>
+      cloudItems.map((item) => {
+        const key = item.productId || item.id;
+        const count = item.images?.length || 1;
+        return {
+          value: key,
+          label: item.name,
+          meta: `${item.mainCollection} • ${item.category} • ${count} ${
+            count === 1 ? "photo" : "photos"
+          }`,
+        };
+      }),
+    [cloudItems]
   );
 
-  const editSubcategories = useMemo(
-    () => (editCollection ? categoriesMap[editCollection] || [] : []),
-    [categoriesMap, editCollection]
-  );
+  const deleteColOptions = useMemo(() => {
+    if (!deleteColTarget) return [];
+    return collections
+      .filter((c) => c.collectionId !== deleteColTarget.collectionId)
+      .map((dest) => ({
+        value: dest.collectionId,
+        label: dest.name,
+        meta: `${dest.usesClothType ? "Cloth Type" : "Subcategory"} collection`,
+      }));
+  }, [collections, deleteColTarget]);
+
+  const activeFieldLabel = selectedCollection
+    ? selectedCollection.fieldLabel ||
+      (selectedCollection.usesClothType ? "Cloth Type" : "Subcategory")
+    : "Subcategory";
+
+  const editFieldLabel = editSelectedCollection
+    ? editSelectedCollection.fieldLabel ||
+      (editSelectedCollection.usesClothType ? "Cloth Type" : "Subcategory")
+    : "Subcategory";
+
+  const activeSubcategories = useMemo(() => {
+    if (!selectedCollection) return [];
+    return categoriesMap[selectedCollection.collectionId] || selectedCollection.subcategories || [];
+  }, [categoriesMap, selectedCollection]);
+
+  const editSubcategories = useMemo(() => {
+    if (!editSelectedCollection) return [];
+    return (
+      categoriesMap[editSelectedCollection.collectionId] ||
+      editSelectedCollection.subcategories ||
+      []
+    );
+  }, [categoriesMap, editSelectedCollection]);
 
   const activeClothTypes = useMemo(() => {
-    if (!requiresClothType(mainCollection)) return [];
-    const base = CLOTH_TYPES_BY_COLLECTION[mainCollection] || [];
-    const extras = cloudItems
-      .filter((i) => i.mainCollection === mainCollection && i.clothType)
-      .map((i) => i.clothType);
-    return mergeCategoryOptions(base, extras);
-  }, [mainCollection, cloudItems]);
+    if (!selectedCollection?.usesClothType) return [];
+    return activeSubcategories;
+  }, [selectedCollection, activeSubcategories]);
 
   const editClothTypes = useMemo(() => {
-    if (!requiresClothType(editCollection)) return [];
-    const base = CLOTH_TYPES_BY_COLLECTION[editCollection] || [];
-    const extras = cloudItems
-      .filter((i) => i.mainCollection === editCollection && i.clothType)
-      .map((i) => i.clothType);
-    return mergeCategoryOptions(base, extras);
-  }, [editCollection, cloudItems]);
+    if (!editSelectedCollection?.usesClothType) return [];
+    return editSubcategories;
+  }, [editSelectedCollection, editSubcategories]);
 
   const clearFieldError = (field) => {
     setFieldErrors((prev) => {
@@ -230,27 +333,63 @@ export default function AdminDashboard({
     });
   };
 
-  const filteredCloudItems = useMemo(() => {
-    if (cloudFilter === "All") return cloudItems;
-    return cloudItems.filter((item) => item.mainCollection === cloudFilter);
-  }, [cloudItems, cloudFilter]);
-
-  const refreshGalleryFromServer = async () => {
-    const res = await fetch("/api/gallery", { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    const cloudOnly = (data.items || []).filter(
-      (item) => item.source === "cloudinary"
-    );
-    setCloudItems(cloudOnly);
-    if (data.categoriesByCollection) {
-      setCategoriesMap(getDefaultCategoriesMap(data.categoriesByCollection));
-    }
+  const clearColError = (field) => {
+    setColErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
   };
 
-  const handleMainCollectionSwitch = (nextCollection) => {
-    setMainCollection(nextCollection);
-    // Keep dropdowns unselected so admin chooses subcategory and cloth type manually
+  const getProductCountForCollection = (colId) => {
+    return cloudItems.filter((item) => {
+      const matched = resolveCollectionForItem(item, collections);
+      return matched?.collectionId === colId;
+    }).length;
+  };
+
+  const filteredCloudItems = useMemo(() => {
+    if (cloudFilter === "archived") return archivedItems;
+    if (cloudFilter === "All") return cloudItems;
+    return cloudItems.filter((item) => {
+      const matched = resolveCollectionForItem(item, collections);
+      return matched?.collectionId === cloudFilter;
+    });
+  }, [cloudItems, archivedItems, cloudFilter, collections]);
+
+  const refreshGalleryFromServer = async () => {
+    const res = await fetch("/api/gallery?includeArchived=true", {
+      cache: "no-store",
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const nextCollections = Array.isArray(data.collections)
+      ? data.collections
+      : collections;
+    const nextCloudItems = (data.items || []).filter(
+      (item) => item.source === "cloudinary"
+    );
+    const nextArchived = (data.archivedItems || []).filter(
+      (item) => item.source === "cloudinary"
+    );
+
+    setCollections(nextCollections);
+    setCloudItems(nextCloudItems);
+    setArchivedItems(nextArchived);
+    setCategoriesMap(
+      buildCategoriesMap(
+        nextCollections,
+        data.adminCategoriesByCollection || data.categoriesByCollection || {},
+        nextCloudItems
+      )
+    );
+    router.refresh();
+  };
+
+  const handleMainCollectionSwitch = (collectionId) => {
+    setSelectedCollectionId(collectionId);
+    // Keep dropdowns unselected so admin chooses subcategory or cloth type manually
     setSelectedCategory("");
     setClothType("");
     setFieldErrors((prev) => {
@@ -388,7 +527,7 @@ export default function AdminDashboard({
     setUploadQueue([]);
     batchProductIdRef.current = null;
     if (uploadMode === "new") {
-      setMainCollection("");
+      setSelectedCollectionId("");
       setSelectedCategory("");
       setClothType("");
       setDesignName("");
@@ -404,13 +543,16 @@ export default function AdminDashboard({
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const registerCategoryInMap = (collectionKey, catName) => {
+  const registerCategoryInMap = (collectionId, catName) => {
+    if (!collectionId || !catName) return;
     setCategoriesMap((prev) => {
-      const existing = prev[collectionKey] || [];
-      if (existing.includes(catName)) return prev;
+      const existing = prev[collectionId] || [];
+      if (existing.some((c) => c.toLowerCase() === catName.toLowerCase())) {
+        return prev;
+      }
       return {
         ...prev,
-        [collectionKey]: [...existing, catName],
+        [collectionId]: [...existing, catName],
       };
     });
   };
@@ -466,7 +608,7 @@ export default function AdminDashboard({
         errors.existingProduct = "Please select an existing product manually.";
       }
     } else {
-      if (!mainCollection) {
+      if (!selectedCollection) {
         errors.mainCollection = "Main collection is required.";
       }
       if (!designName.trim()) {
@@ -475,19 +617,15 @@ export default function AdminDashboard({
       if (!price.trim()) {
         errors.price = "Price is required.";
       }
-      if (!selectedCategory.trim() || selectedCategory.trim().toLowerCase() === "all") {
-        if (!requiresClothType(mainCollection)) {
-          errors.category = "Subcategory is required.";
+      if (selectedCollection?.usesClothType) {
+        if (!clothType.trim()) {
+          errors.clothType = `${activeFieldLabel} is required for ${selectedCollection.name}.`;
         }
-      }
-      if (requiresClothType(mainCollection) && !clothType.trim()) {
-        errors.clothType = `Cloth type is required for ${mainCollection}.`;
-      }
-      if (!tag.trim()) {
-        errors.tag = "Badge tag is required.";
-      }
-      if (!description.trim()) {
-        errors.description = "Description is required.";
+      } else if (
+        !selectedCategory.trim() ||
+        selectedCategory.trim().toLowerCase() === "all"
+      ) {
+        errors.category = `${activeFieldLabel} is required.`;
       }
     }
 
@@ -502,17 +640,24 @@ export default function AdminDashboard({
 
     setFieldErrors({});
 
+    const matchedExistingCol = isExistingMode
+      ? resolveCollectionForItem(selectedExistingProduct, collections)
+      : selectedCollection;
+
+    const effectiveCollectionId = isExistingMode
+      ? matchedExistingCol?.collectionId || selectedExistingProduct.collectionId || ""
+      : selectedCollection.collectionId;
     const effectiveMainCollection = isExistingMode
-      ? selectedExistingProduct.mainCollection
-      : mainCollection;
+      ? matchedExistingCol?.name || selectedExistingProduct.mainCollection
+      : selectedCollection.name;
     const effectiveClothType = isExistingMode
       ? selectedExistingProduct.clothType || ""
-      : requiresClothType(mainCollection)
+      : selectedCollection?.usesClothType
         ? clothType.trim()
         : "";
     const effectiveCategory = isExistingMode
       ? selectedExistingProduct.category
-      : requiresClothType(mainCollection)
+      : selectedCollection?.usesClothType
         ? clothType.trim()
         : selectedCategory.trim();
     const effectiveName = isExistingMode
@@ -579,6 +724,9 @@ export default function AdminDashboard({
       formData.append("file", entry.file);
       formData.append("productId", sharedProductId);
       formData.append("photoIndex", String(photoIndex));
+      if (effectiveCollectionId) {
+        formData.append("collectionId", effectiveCollectionId);
+      }
       formData.append("mainCollection", effectiveMainCollection);
       formData.append("name", effectiveName);
       formData.append("category", effectiveCategory);
@@ -630,7 +778,7 @@ export default function AdminDashboard({
     }
 
     if (uploadedInBatch.length > 0) {
-      registerCategoryInMap(effectiveMainCollection, effectiveCategory);
+      registerCategoryInMap(effectiveCollectionId, effectiveCategory);
       await refreshGalleryFromServer();
     }
 
@@ -663,6 +811,7 @@ export default function AdminDashboard({
 
   const startAddPhotosToProduct = (product) => {
     resetUploadForm();
+    setStudioTab("products");
     setUploadMode("existing");
     setTargetProductId(product.productId || product.id);
     setFeedback(null);
@@ -670,13 +819,14 @@ export default function AdminDashboard({
   };
 
   const openEditModal = (item) => {
-    const col = item.mainCollection || MAIN_COLLECTION_KEYS.THAMBULAM;
+    const matchedCol = resolveCollectionForItem(item, collections);
+    const colId = matchedCol?.collectionId || "";
+    const usesCloth = Boolean(matchedCol?.usesClothType);
+
     setEditTarget(item);
-    setEditCollection(col);
+    setEditCollectionId(colId);
     setEditCategory(item.category || "");
-    setEditClothType(
-      item.clothType || (requiresClothType(col) ? item.category || "" : "")
-    );
+    setEditClothType(item.clothType || (usesCloth ? item.category || "" : ""));
     setEditName(item.name || "");
     setEditPrice(item.price || "");
     setEditTag(item.tag || "");
@@ -755,7 +905,10 @@ export default function AdminDashboard({
     e.preventDefault();
     if (!editTarget) return;
 
-    const isClothCollection = requiresClothType(editCollection);
+    const targetCol = collections.find(
+      (c) => c.collectionId === editCollectionId
+    );
+    const isClothCollection = Boolean(targetCol?.usesClothType);
     const cleanName = editName.trim();
     const cleanClothType = editClothType.trim();
     const cleanCategory = isClothCollection ? cleanClothType : editCategory.trim();
@@ -764,18 +917,18 @@ export default function AdminDashboard({
     const cleanDescription = editDescription.trim();
 
     const errors = {};
-    if (!editCollection) errors.mainCollection = "Main collection is required.";
+    if (!targetCol) {
+      errors.mainCollection = "Please select an active collection.";
+    }
     if (!cleanName) errors.name = "Product / Design name is required.";
     if (isClothCollection) {
       if (!cleanClothType) {
-        errors.clothType = `Cloth type is required for ${editCollection}.`;
+        errors.clothType = `${editFieldLabel} is required for ${targetCol.name}.`;
       }
     } else if (!cleanCategory || cleanCategory.toLowerCase() === "all") {
-      errors.category = "Subcategory is required.";
+      errors.category = `${editFieldLabel} is required.`;
     }
     if (!cleanPrice) errors.price = "Price is required.";
-    if (!cleanTag) errors.tag = "Badge tag is required.";
-    if (!cleanDescription) errors.description = "Description is required.";
 
     if (Object.keys(errors).length > 0) {
       setEditErrors(errors);
@@ -810,14 +963,16 @@ export default function AdminDashboard({
           body: JSON.stringify({
             productId: editTarget.productId || editTarget.id,
             photos: photosPayload,
-            mainCollection: editCollection,
+            collectionId: targetCol.collectionId,
+            mainCollection: targetCol.name,
             category: cleanCategory,
-            clothType: requiresClothType(editCollection) ? cleanClothType : "",
+            clothType: isClothCollection ? cleanClothType : "",
             name: cleanName,
             price: cleanPrice,
             tag: cleanTag,
             description: cleanDescription,
             featured: editFeatured,
+            archived: false,
             uploadedAt: editTarget.uploadedAt || null,
           }),
         }
@@ -833,12 +988,15 @@ export default function AdminDashboard({
         return;
       }
 
-      registerCategoryInMap(editCollection, cleanCategory);
+      registerCategoryInMap(targetCol.collectionId, cleanCategory);
       await refreshGalleryFromServer();
+      const wasArchived = Boolean(editTarget.archived);
       setEditTarget(null);
       setFeedback({
         type: "success",
-        text: `"${cleanName}" updated across all ${photosPayload.length} ${photosPayload.length === 1 ? "photo" : "photos"}.`,
+        text: wasArchived
+          ? `"${cleanName}" was restored to ${targetCol.name} and published live.`
+          : `"${cleanName}" updated across all ${photosPayload.length} ${photosPayload.length === 1 ? "photo" : "photos"}.`,
       });
     } catch {
       setFeedback({
@@ -877,13 +1035,7 @@ export default function AdminDashboard({
         return;
       }
 
-      setCloudItems((prev) =>
-        prev.filter(
-          (item) =>
-            (item.productId || item.id) !==
-            (deleteTarget.productId || deleteTarget.id)
-        )
-      );
+      await refreshGalleryFromServer();
       setFeedback({
         type: "success",
         text: `"${deleteTarget.name}" (${idsToDelete.length} ${idsToDelete.length === 1 ? "photo" : "photos"}) was permanently deleted from Cloudinary.`,
@@ -899,47 +1051,273 @@ export default function AdminDashboard({
     }
   };
 
+  // --- Collection Management Handlers ---
+
+  const openCreateCollectionModal = () => {
+    if (coverPreviewObjectUrlRef.current) {
+      URL.revokeObjectURL(coverPreviewObjectUrlRef.current);
+      coverPreviewObjectUrlRef.current = null;
+    }
+    setEditingCollection(null);
+    setColName("");
+    setColSubtitle("");
+    setColDescription("");
+    setColUsesClothType(false);
+    setColSubcategories([]);
+    setColSubcategoryDraft("");
+    setColCoverFile(null);
+    setColCoverPreview("");
+    setColErrors({});
+    setCollectionModalOpen(true);
+  };
+
+  const openEditCollectionModal = (col) => {
+    if (coverPreviewObjectUrlRef.current) {
+      URL.revokeObjectURL(coverPreviewObjectUrlRef.current);
+      coverPreviewObjectUrlRef.current = null;
+    }
+    setEditingCollection(col);
+    setColName(col.name || "");
+    setColSubtitle(col.subtitle || "");
+    setColDescription(col.description || "");
+    setColUsesClothType(Boolean(col.usesClothType));
+    setColSubcategories([...(col.subcategories || [])]);
+    setColSubcategoryDraft("");
+    setColCoverFile(null);
+    setColCoverPreview(col.coverImage || "");
+    setColErrors({});
+    setCollectionModalOpen(true);
+  };
+
+  const closeCollectionModal = () => {
+    if (savingCollection) return;
+    if (coverPreviewObjectUrlRef.current) {
+      URL.revokeObjectURL(coverPreviewObjectUrlRef.current);
+      coverPreviewObjectUrlRef.current = null;
+    }
+    setCollectionModalOpen(false);
+    setEditingCollection(null);
+    setColCoverFile(null);
+    setColCoverPreview("");
+    setColErrors({});
+  };
+
+  const handleCoverFileSelect = (file) => {
+    if (!file) return;
+    clearColError("coverImage");
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setColErrors((prev) => ({
+        ...prev,
+        coverImage: "Only JPG, PNG, or WebP cover images are allowed.",
+      }));
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      setColErrors((prev) => ({
+        ...prev,
+        coverImage: "Cover image must be 4 MB or smaller.",
+      }));
+      return;
+    }
+    if (coverPreviewObjectUrlRef.current) {
+      URL.revokeObjectURL(coverPreviewObjectUrlRef.current);
+    }
+    const objUrl = URL.createObjectURL(file);
+    coverPreviewObjectUrlRef.current = objUrl;
+    setColCoverFile(file);
+    setColCoverPreview(objUrl);
+    if (coverInputRef.current) coverInputRef.current.value = "";
+  };
+
+  const addSubcategoryChip = () => {
+    const clean = colSubcategoryDraft.trim();
+    if (!clean) return;
+    if (
+      colSubcategories.some((s) => s.toLowerCase() === clean.toLowerCase())
+    ) {
+      setColSubcategoryDraft("");
+      return;
+    }
+    setColSubcategories((prev) => [...prev, clean]);
+    setColSubcategoryDraft("");
+  };
+
+  const removeSubcategoryChip = (nameToRemove) => {
+    setColSubcategories((prev) => prev.filter((s) => s !== nameToRemove));
+  };
+
+  const handleSaveCollection = async (e) => {
+    e.preventDefault();
+    setFeedback(null);
+
+    const cleanName = colName.trim();
+    const cleanDesc = colDescription.trim();
+    const isEdit = Boolean(editingCollection);
+    const errors = {};
+    if (!cleanName) errors.name = "Collection name is required.";
+    if (!cleanDesc) errors.description = "Collection description is required.";
+    if (!isEdit && !colCoverFile) {
+      errors.coverImage =
+        "Please upload a collection cover image before creating the collection.";
+    } else if (isEdit && !colCoverFile && !colCoverPreview) {
+      errors.coverImage =
+        "Please upload a collection cover image before saving the collection.";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setColErrors(errors);
+      return;
+    }
+
+    // Also include pending draft if typed before clicking Save
+    const finalSubcategories = colSubcategoryDraft.trim()
+      ? mergeCategoryOptions(colSubcategories, [colSubcategoryDraft.trim()])
+      : colSubcategories;
+
+    const formData = new FormData();
+    formData.append("name", cleanName);
+    formData.append("subtitle", colSubtitle.trim());
+    formData.append("description", cleanDesc);
+    formData.append("usesClothType", colUsesClothType ? "true" : "false");
+    formData.append(
+      "fieldLabel",
+      colUsesClothType ? "Cloth Type" : "Subcategory"
+    );
+    formData.append("subcategories", JSON.stringify(finalSubcategories));
+    if (colCoverFile) {
+      formData.append("coverImage", colCoverFile);
+    }
+
+    setSavingCollection(true);
+    try {
+      const endpoint = isEdit
+        ? `/api/admin/collections/${encodeURIComponent(editingCollection.collectionId)}`
+        : "/api/admin/collections";
+      const res = await fetch(endpoint, {
+        method: isEdit ? "PATCH" : "POST",
+        body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401) setAuthenticated(false);
+        setColErrors({ submit: data.error || "Unable to save collection." });
+        return;
+      }
+
+      await refreshGalleryFromServer();
+      closeCollectionModal();
+      setFeedback({
+        type: "success",
+        text: isEdit
+          ? `Collection "${cleanName}" updated and published live.`
+          : `New collection "${cleanName}" created and added to homepage, navigation, and gallery.`,
+      });
+    } catch {
+      setColErrors({
+        submit: "Network error while saving collection. Please try again.",
+      });
+    } finally {
+      setSavingCollection(false);
+    }
+  };
+
+  const openDeleteCollectionModal = (col) => {
+    const fallbackTarget = collections.find(
+      (c) => c.collectionId !== col.collectionId
+    );
+    setDeleteColTarget(col);
+    setDeleteColMode(fallbackTarget ? "reassign" : "archive");
+    setDeleteColTargetId(fallbackTarget?.collectionId || "");
+  };
+
+  const confirmDeleteCollection = async () => {
+    if (!deleteColTarget) return;
+    setDeletingCollection(true);
+    setFeedback(null);
+
+    try {
+      const res = await fetch(
+        `/api/admin/collections/${encodeURIComponent(deleteColTarget.collectionId)}`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: deleteColMode,
+            targetCollectionId:
+              deleteColMode === "reassign" ? deleteColTargetId : "",
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401) setAuthenticated(false);
+        setFeedback({
+          type: "error",
+          text: data.error || "Failed to delete collection.",
+        });
+        return;
+      }
+
+      await refreshGalleryFromServer();
+      const deletedName = deleteColTarget.name;
+      setDeleteColTarget(null);
+
+      let summaryMsg = `Collection "${deletedName}" deleted.`;
+      if (data.affectedPhotoCount > 0) {
+        if (data.mode === "reassign" && data.reassignedTo) {
+          summaryMsg = `Collection "${deletedName}" removed. All product images were safely reassigned to "${data.reassignedTo}".`;
+        } else {
+          summaryMsg = `Collection "${deletedName}" removed. All existing product photos were safely archived and can be restored from the Archived tab.`;
+        }
+      }
+
+      setFeedback({ type: "success", text: summaryMsg });
+    } catch {
+      setFeedback({
+        type: "error",
+        text: "Network error while deleting collection.",
+      });
+    } finally {
+      setDeletingCollection(false);
+    }
+  };
+
+  // --- Unauthenticated View ---
   if (!authenticated) {
     return (
-      <div className="max-w-md mx-auto py-8 sm:py-14">
-        <div className="bg-ivory rounded-3xl border border-gold-300/70 shadow-[0_20px_50px_rgba(77,13,25,0.08)] p-7 sm:p-9">
-          <div className="text-center mb-7">
-            <div className="w-13 h-13 mx-auto rounded-full bg-blush-50 border border-gold-300/80 flex items-center justify-center text-maroon-800 mb-4">
-              <Lock className="w-5 h-5 text-gold-700" aria-hidden="true" />
+      <div className="max-w-md mx-auto">
+        <div className="bg-ivory rounded-3xl border border-gold-300/70 shadow-xl p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-2">
+            <div className="mx-auto w-12 h-12 rounded-full bg-maroon-800 text-gold-300 flex items-center justify-center shadow-sm">
+              <Lock className="w-5 h-5" aria-hidden="true" />
             </div>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold-700">
-              Protected Portal
-            </span>
-            <h1 className="mt-1.5 font-serif text-3xl font-semibold text-maroon-950">
-              Admin Sign In
+            <h1 className="font-serif text-3xl font-semibold text-maroon-950">
+              Dhavitara Admin
             </h1>
-            <p className="mt-2 text-sm text-ink-muted">
-              Log in to manage Thambulam, Antique Jewellery, Sarees &amp; Kurta
-              Sets products in your cloud gallery.
+            <p className="text-sm text-ink-muted">
+              Sign in to manage dynamic collections, upload multiple product
+              photos, and curate your store live.
             </p>
           </div>
 
           {!initialAuthConfigured && (
             <div
               role="alert"
-              className="mb-5 p-4 rounded-2xl bg-gold-50 border border-gold-300 text-xs text-maroon-900 leading-relaxed"
+              className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 leading-relaxed"
             >
-              <strong>Server Setup Required:</strong> Configure{" "}
-              <code>ADMIN_USERNAME</code>, <code>ADMIN_PASSWORD_HASH</code> (or{" "}
-              <code>ADMIN_PASSWORD</code>), and <code>AUTH_SECRET</code> in your
-              environment variables before signing in.
+              <strong>Admin credentials not configured:</strong> Please set{" "}
+              <code>ADMIN_USERNAME</code>, <code>ADMIN_PASSWORD</code>, and{" "}
+              <code>ADMIN_SESSION_SECRET</code> in your <code>.env.local</code>{" "}
+              or hosting environment variables.
             </div>
           )}
 
           {loginError && (
             <div
               role="alert"
-              className="mb-5 flex items-start gap-2.5 p-3.5 rounded-2xl bg-blush-50 border border-maroon-700/30 text-sm text-maroon-900"
+              className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-blush-50 border border-maroon-700/30 text-sm text-maroon-900"
             >
-              <AlertCircle
-                className="w-4 h-4 text-maroon-800 shrink-0 mt-0.5"
-                aria-hidden="true"
-              />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{loginError}</span>
             </div>
           )}
@@ -980,13 +1358,13 @@ export default function AdminDashboard({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter admin password"
-                  className="w-full pl-4 pr-11 py-3 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
+                  className="w-full px-4 py-3 pr-11 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-maroon-900 p-1 cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-maroon-900 cursor-pointer"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -1021,10 +1399,17 @@ export default function AdminDashboard({
     (i) => i.status !== "success"
   ).length;
 
+  const deleteColActiveCount = deleteColTarget
+    ? getProductCountForCollection(deleteColTarget.collectionId)
+    : 0;
+  const deleteColDestinations = deleteColTarget
+    ? collections.filter((c) => c.collectionId !== deleteColTarget.collectionId)
+    : [];
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       {/* Admin Header Strip */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-cream/90 border border-sand-border rounded-3xl p-5 sm:p-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-cream/90 border border-sand-border rounded-3xl p-5 sm:p-6">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-700">
@@ -1048,40 +1433,21 @@ export default function AdminDashboard({
           </h1>
           <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
             Signed in as <strong className="text-maroon-900">{adminUser}</strong>.
-            Upload multiple angle photos under one product or append photos to
-            existing products anytime.
+            Create collections dynamically or upload grouped angle photos live.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-          <Link
-            href="/thambulam"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-ivory hover:bg-gold-50 border border-gold-500/50 text-maroon-900 text-xs font-semibold transition-colors"
-          >
-            <span>Thambulam</span>
-            <ExternalLink className="w-3 h-3 text-gold-700" aria-hidden="true" />
-          </Link>
-          <Link
-            href="/jewellery"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-ivory hover:bg-gold-50 border border-gold-500/50 text-maroon-900 text-xs font-semibold transition-colors"
-          >
-            <span>Jewellery</span>
-            <ExternalLink className="w-3 h-3 text-gold-700" aria-hidden="true" />
-          </Link>
-          <Link
-            href="/sarees"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-ivory hover:bg-gold-50 border border-gold-500/50 text-maroon-900 text-xs font-semibold transition-colors"
-          >
-            <span>Sarees</span>
-            <ExternalLink className="w-3 h-3 text-gold-700" aria-hidden="true" />
-          </Link>
-          <Link
-            href="/kurta-sets"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-ivory hover:bg-gold-50 border border-gold-500/50 text-maroon-900 text-xs font-semibold transition-colors"
-          >
-            <span>Kurta Sets</span>
-            <ExternalLink className="w-3 h-3 text-gold-700" aria-hidden="true" />
-          </Link>
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+          {collections.map((col) => (
+            <Link
+              key={col.collectionId}
+              href={getCollectionAccentHref(col)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-ivory hover:bg-gold-50 border border-gold-500/50 text-maroon-900 text-xs font-semibold transition-colors"
+            >
+              <span>{col.shortLabel || col.name}</span>
+              <ExternalLink className="w-3 h-3 text-gold-700" aria-hidden="true" />
+            </Link>
+          ))}
           <button
             type="button"
             onClick={handleLogout}
@@ -1145,900 +1511,1527 @@ export default function AdminDashboard({
         </div>
       )}
 
-      {/* Upload Section */}
-      <div
-        ref={uploadCardRef}
-        className="bg-ivory border border-sand-border rounded-3xl p-4 sm:p-8 shadow-[0_8px_30px_rgba(77,13,25,0.04)]"
-      >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-          <div>
-            <h2 className="font-serif text-2xl font-semibold text-maroon-950">
-              {uploadMode === "existing"
-                ? "Add Photos to Existing Product"
-                : "Create Product & Upload Photos"}
-            </h2>
-            <p className="text-sm text-ink-muted mt-1">
-              {uploadMode === "existing"
-                ? "Select an existing product and upload additional angle photos to it without creating a duplicate card."
-                : "Upload one or multiple angle photos together under one product name and collection."}
-            </p>
-          </div>
-
-          {/* Mode Toggle: Create New vs Add to Existing */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-cream border border-sand-border self-start md:self-auto">
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => {
-                setUploadMode("new");
-                setFieldErrors({});
-                batchProductIdRef.current = null;
-              }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                uploadMode === "new"
-                  ? "bg-maroon-800 text-ivory shadow-xs"
-                  : "text-maroon-900 hover:bg-ivory/70"
-              }`}
-            >
-              New Product
-            </button>
-            <button
-              type="button"
-              disabled={uploading || cloudItems.length === 0}
-              onClick={() => {
-                setUploadMode("existing");
-                setFieldErrors({});
-              }}
-              title={
-                cloudItems.length === 0
-                  ? "Upload a product first before adding extra photos"
-                  : undefined
-              }
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                uploadMode === "existing"
-                  ? "bg-maroon-800 text-ivory shadow-xs"
-                  : "text-maroon-900 hover:bg-ivory/70"
-              }`}
-            >
-              Add to Existing ({cloudItems.length})
-            </button>
-          </div>
+      {/* Studio Switcher Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Admin workspace sections"
+          className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto gap-1 p-1 rounded-full bg-cream border border-sand-border shadow-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === "products"}
+            onClick={() => setStudioTab("products")}
+            className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
+              studioTab === "products"
+                ? "bg-maroon-800 text-ivory shadow-xs"
+                : "text-maroon-900 hover:text-maroon-950"
+            }`}
+          >
+            <Upload className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+            <span>Products &amp; Upload ({cloudItems.length})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === "collections"}
+            onClick={() => setStudioTab("collections")}
+            className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
+              studioTab === "collections"
+                ? "bg-maroon-800 text-ivory shadow-xs"
+                : "text-maroon-900 hover:text-maroon-950"
+            }`}
+          >
+            <Layers className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+            <span>Manage Collections ({collections.length})</span>
+          </button>
         </div>
 
-        <form
-          onSubmit={handleUpload}
-          noValidate
-          className="grid grid-cols-1 lg:grid-cols-12 gap-7"
-        >
-          {/* Left: Multi-Photo Picker & Angle Previews */}
-          <div className="lg:col-span-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
-                Product Photos (1 or Multiple Angles) *
-              </label>
-              {uploadQueue.length > 0 && (
-                <span className="text-[11px] font-medium text-gold-700">
-                  {uploadQueue.length}{" "}
-                  {uploadQueue.length === 1 ? "photo" : "photos"}
-                </span>
-              )}
+        {studioTab === "collections" && (
+          <button
+            type="button"
+            disabled={!cloudStatus.configured}
+            onClick={openCreateCollectionModal}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-ivory text-xs sm:text-sm font-semibold shadow-sm transition-all cursor-pointer"
+          >
+            <FolderPlus className="w-4 h-4 text-gold-300" aria-hidden="true" />
+            <span>+ New Collection</span>
+          </button>
+        )}
+      </div>
+
+      {/* MANAGE COLLECTIONS TAB */}
+      {studioTab === "collections" && (
+        <div className="space-y-5">
+          <div className="bg-ivory rounded-3xl border border-gold-300/70 shadow-sm p-3.5 sm:p-7 space-y-5 sm:space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-sand-border pb-4">
+              <div>
+                <h2 className="font-serif text-xl sm:text-2xl font-semibold text-maroon-950">
+                  Live Storefront Collections
+                </h2>
+                <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
+                  Create unlimited collections, customize subcategories &amp; cover
+                  banners, rename safely without breaking products, or retire old
+                  collections cleanly.
+                </p>
+              </div>
+              <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-cream border border-sand-border text-xs font-medium text-maroon-900">
+                {collections.length}{" "}
+                {collections.length === 1 ? "Active Collection" : "Active Collections"}
+              </span>
             </div>
 
-            {uploadQueue.length === 0 ? (
-              <div
+            {collections.length === 0 ? (
+              <div className="py-12 px-6 text-center rounded-2xl bg-cream/60 border border-sand-border space-y-3">
+                <p className="font-serif text-xl font-semibold text-maroon-900">
+                  No Active Collections
+                </p>
+                <p className="text-sm text-ink-muted max-w-md mx-auto">
+                  Create your first collection to organize products on the homepage,
+                  navigation menu, and gallery.
+                </p>
+                <button
+                  type="button"
+                  onClick={openCreateCollectionModal}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-maroon-800 hover:bg-maroon-900 text-ivory text-xs sm:text-sm font-semibold cursor-pointer"
+                >
+                  <FolderPlus className="w-4 h-4 text-gold-300" aria-hidden="true" />
+                  <span>Create Collection</span>
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
+                {collections.map((col) => {
+                  const activeCount = getProductCountForCollection(col.collectionId);
+                  const colHref = getCollectionAccentHref(col);
+                  const subList = col.subcategories || [];
+                  const previewSubs = subList.slice(0, 3);
+                  const extraSubsCount = Math.max(0, subList.length - previewSubs.length);
+
+                  return (
+                    <div
+                      key={col.collectionId}
+                      className="flex flex-col bg-cream/50 rounded-2xl border border-sand-border overflow-hidden shadow-xs min-w-0"
+                    >
+                      <div className="relative aspect-[16/10] bg-cream overflow-hidden">
+                        {col.coverImage ? (
+                          <GalleryImage
+                            src={col.coverImage}
+                            alt={`${col.name} cover image`}
+                            title={col.name}
+                            fill
+                            className="object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center bg-cream/90 border-b border-sand-border">
+                            <ImagePlus
+                              className="w-5 h-5 sm:w-6 sm:h-6 text-gold-700/70 mb-1"
+                              aria-hidden="true"
+                            />
+                            <span className="text-[10px] sm:text-xs font-medium text-ink-muted">
+                              No cover uploaded
+                            </span>
+                          </div>
+                        )}
+                        <div className="absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-3 z-10 flex items-center justify-between gap-1">
+                          <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-ivory/95 border border-gold-300/70 text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-maroon-900 truncate">
+                            {col.isDefault ? "Core" : "Custom"}
+                          </span>
+                          <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-maroon-950/80 text-ivory text-[9px] sm:text-[10px] font-semibold shrink-0">
+                            {activeCount} {activeCount === 1 ? "Item" : "Items"}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="p-2.5 sm:p-5 flex-1 flex flex-col justify-between gap-3 sm:gap-4 min-w-0">
+                        <div className="space-y-1.5 sm:space-y-2 min-w-0">
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <Link
+                              href={colHref}
+                              className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-gold-700 hover:text-maroon-900 truncate max-w-full"
+                            >
+                              <span className="truncate">{colHref}</span>
+                              <ExternalLink className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" aria-hidden="true" />
+                            </Link>
+                            <span className="hidden sm:inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-ivory border border-sand-border text-maroon-900">
+                              {col.usesClothType ? "Cloth Type" : "Subcategory"}
+                            </span>
+                          </div>
+
+                          <div>
+                            <h3 className="font-serif text-base sm:text-xl font-semibold text-maroon-950 leading-snug line-clamp-1">
+                              {col.name}
+                            </h3>
+                            {col.subtitle && (
+                              <p className="text-[11px] sm:text-xs font-medium text-maroon-800/80 mt-0.5 line-clamp-1">
+                                {col.subtitle}
+                              </p>
+                            )}
+                          </div>
+
+                          <p className="text-[11px] sm:text-xs text-ink-muted line-clamp-2 leading-relaxed">
+                            {col.description}
+                          </p>
+
+                          <div className="pt-0.5 flex flex-wrap gap-1 sm:gap-1.5">
+                            {previewSubs.length > 0 ? (
+                              <>
+                                {previewSubs.map((sub) => (
+                                  <span
+                                    key={sub}
+                                    className="px-2 py-0.5 sm:px-2.5 rounded-full bg-ivory border border-sand-border text-[10px] sm:text-[11px] text-maroon-900 truncate max-w-full"
+                                  >
+                                    {sub}
+                                  </span>
+                                ))}
+                                {extraSubsCount > 0 && (
+                                  <span className="px-2 py-0.5 sm:px-2.5 rounded-full bg-gold-50 border border-gold-300/70 text-[10px] sm:text-[11px] font-medium text-maroon-900">
+                                    +{extraSubsCount} more
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="text-[10px] sm:text-[11px] italic text-ink-muted line-clamp-2">
+                                Add subcategories during upload
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1.5 sm:gap-2 pt-2 border-t border-sand-border/70">
+                          <button
+                            type="button"
+                            disabled={!cloudStatus.configured}
+                            onClick={() => openEditCollectionModal(col)}
+                            className="inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 py-2 sm:px-3 sm:py-2.5 rounded-xl border border-gold-500/60 bg-ivory hover:bg-gold-50 disabled:opacity-50 text-maroon-900 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gold-700" aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={!cloudStatus.configured}
+                            onClick={() => openDeleteCollectionModal(col)}
+                            className="inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 py-2 sm:px-3 sm:py-2.5 rounded-xl border border-maroon-700/30 bg-blush-50 hover:bg-maroon-800 disabled:opacity-50 text-maroon-900 hover:text-ivory text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* PRODUCTS & UPLOAD TAB */}
+      {studioTab === "products" && (
+        <>
+          {/* Upload Section */}
+          <div
+            ref={uploadCardRef}
+            className="bg-ivory rounded-3xl border border-gold-300/70 shadow-sm p-5 sm:p-8 space-y-6"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-xl sm:text-2xl font-semibold text-maroon-950">
+                  {uploadMode === "existing"
+                    ? "Add Angle Photos to Existing Product"
+                    : "Upload Grouped Product Photos"}
+                </h2>
+                <p className="text-xs sm:text-sm text-ink-muted">
+                  {uploadMode === "existing"
+                    ? "Upload extra angles onto an existing product without duplicating the gallery card."
+                    : "Select one or multiple photos of the SAME product (front, close-up, side angles) to group under one product card."}
+                </p>
+              </div>
+              <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-cream border border-sand-border text-xs font-medium text-maroon-900">
+                Max 4 MB / photo • JPG, PNG, WebP
+              </span>
+            </div>
+
+            {/* Mode Switcher: Create New Product vs Add Photos to Existing Product */}
+            <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto gap-1 sm:gap-1.5 p-1 rounded-2xl bg-cream border border-sand-border">
+              <button
+                type="button"
+                disabled={uploading}
                 onClick={() => {
-                  appendNextSelectRef.current = false;
-                  fileInputRef.current?.click();
+                  setUploadMode("new");
+                  setFieldErrors({});
+                  setFeedback(null);
                 }}
-                className={`relative aspect-[4/3] rounded-2xl border-2 border-dashed bg-cream/60 hover:bg-cream transition-colors overflow-hidden flex flex-col items-center justify-center cursor-pointer group ${
-                  fieldErrors.photos
-                    ? "border-maroon-800 bg-blush-50/40"
-                    : "border-gold-300 hover:border-gold-500"
+                className={`inline-flex items-center justify-center px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                  uploadMode === "new"
+                    ? "bg-maroon-800 text-ivory shadow-xs"
+                    : "text-maroon-900 hover:text-maroon-950"
                 }`}
               >
-                <div className="p-6 text-center space-y-2.5">
-                  <div className="w-12 h-12 mx-auto rounded-full bg-ivory border border-gold-300/70 flex items-center justify-center text-gold-700 shadow-xs">
-                    <ImagePlus className="w-5 h-5" aria-hidden="true" />
-                  </div>
-                  <p className="text-sm font-medium text-maroon-900">
-                    Click to select 1 or multiple photos
-                  </p>
-                  <p className="text-xs text-ink-muted">
-                    All selected photos belong to this product • JPG, PNG, WebP (Max 4 MB)
-                  </p>
-                </div>
-              </div>
-            ) : uploadQueue.length === 1 ? (
-              <div className="space-y-2.5">
-                <div
-                  onClick={() => {
-                    if (uploading) return;
-                    appendNextSelectRef.current = false;
-                    fileInputRef.current?.click();
-                  }}
-                  className="relative aspect-[4/3] rounded-2xl border-2 border-dashed border-gold-300 hover:border-gold-500 bg-cream/60 overflow-hidden cursor-pointer group"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={uploadQueue[0].previewUrl}
-                    alt="Selected product preview"
-                    className="w-full h-full object-cover"
-                  />
-                  {uploadMode === "new" && (
-                    <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-gold-500 text-maroon-950 text-[10px] font-semibold uppercase tracking-wider shadow-xs">
-                      Cover Photo
-                    </span>
-                  )}
-                  {!uploading && (
-                    <div className="absolute inset-0 bg-maroon-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                      <span className="px-4 py-2 rounded-full bg-ivory text-maroon-900 text-xs font-semibold shadow-md">
-                        Change Photo(s)
-                      </span>
-                    </div>
-                  )}
-                  {uploadQueue[0].status === "uploading" && (
-                    <div className="absolute inset-x-0 bottom-0 h-1.5 bg-cream-dark">
-                      <div
-                        className="h-full bg-gradient-to-r from-gold-500 to-maroon-800 transition-all duration-200"
-                        style={{ width: `${uploadQueue[0].progress}%` }}
-                      />
-                    </div>
-                  )}
-                </div>
+                <span className="sm:hidden">New Product</span>
+                <span className="hidden sm:inline">New Grouped Product</span>
+              </button>
+              <button
+                type="button"
+                disabled={uploading || cloudItems.length === 0}
+                onClick={() => {
+                  setUploadMode("existing");
+                  setFieldErrors({});
+                  setFeedback(null);
+                }}
+                className={`inline-flex items-center justify-center px-2.5 sm:px-4 py-2 rounded-xl text-[11px] sm:text-sm font-semibold whitespace-nowrap transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  uploadMode === "existing"
+                    ? "bg-maroon-800 text-ivory shadow-xs"
+                    : "text-maroon-900 hover:text-maroon-950"
+                }`}
+              >
+                <span className="sm:hidden">Add to Existing ({cloudItems.length})</span>
+                <span className="hidden sm:inline">Add Photos to Existing Product ({cloudItems.length})</span>
+              </button>
+            </div>
 
-                <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
-                  <span className="truncate">
-                    <strong className="text-maroon-900">
-                      {uploadQueue[0].file.name}
-                    </strong>{" "}
-                    ({(uploadQueue[0].file.size / (1024 * 1024)).toFixed(2)} MB)
-                  </span>
-                  {!uploading && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        appendNextSelectRef.current = true;
-                        fileInputRef.current?.click();
-                      }}
-                      className="shrink-0 font-semibold text-maroon-800 hover:text-maroon-950 cursor-pointer"
-                    >
-                      + Add More Angles
-                    </button>
-                  )}
-                </div>
-                {uploadQueue[0].error && (
-                  <p className="text-xs text-maroon-800 font-medium">
-                    {uploadQueue[0].error}
+            <form
+              onSubmit={handleUpload}
+              noValidate
+              className="grid grid-cols-1 lg:grid-cols-12 gap-6"
+            >
+              {/* Multi-Photo Picker + Previews */}
+              <div className="lg:col-span-5 flex flex-col gap-3">
+                <input
+                  ref={fileInputRef}
+                  id="cloudinary-file-input"
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => {
+                    const shouldAppend = appendNextSelectRef.current;
+                    appendNextSelectRef.current = false;
+                    handleFilesSelection(e.target.files, { append: shouldAppend });
+                  }}
+                  className="sr-only"
+                />
+
+                {uploadQueue.length === 0 ? (
+                  <label
+                    htmlFor="cloudinary-file-input"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleFilesSelection(e.dataTransfer.files, { append: false });
+                    }}
+                    className={`flex-1 min-h-[240px] sm:min-h-[280px] rounded-2xl border-2 border-dashed bg-cream/70 hover:bg-cream transition-colors flex flex-col items-center justify-center p-5 text-center cursor-pointer ${
+                      fieldErrors.photos
+                        ? "border-maroon-800 bg-blush-50/40"
+                        : "border-gold-500/60"
+                    }`}
+                  >
+                    <ImagePlus
+                      className="w-10 h-10 text-maroon-800/70 mb-3"
+                      aria-hidden="true"
+                    />
+                    <span className="text-sm font-semibold text-maroon-900">
+                      Click to choose one or more angle photos *
+                    </span>
+                    <span className="mt-1 text-xs text-ink-muted max-w-xs">
+                      Or drag &amp; drop multiple photos of the same product here (up
+                      to 4 MB each)
+                    </span>
+                  </label>
+                ) : (
+                  <div className="space-y-3 p-3.5 rounded-2xl bg-cream/70 border border-sand-border">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-maroon-900">
+                        {uploadQueue.length}{" "}
+                        {uploadQueue.length === 1 ? "photo" : "photos"} in product
+                        group
+                      </span>
+                      <button
+                        type="button"
+                        disabled={uploading}
+                        onClick={() => {
+                          appendNextSelectRef.current = true;
+                          fileInputRef.current?.click();
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-ivory border border-gold-500/60 text-xs font-semibold text-maroon-900 hover:bg-gold-50 cursor-pointer disabled:opacity-50"
+                      >
+                        <ImagePlus className="w-3.5 h-3.5 text-gold-700" aria-hidden="true" />
+                        <span>Add More Angles</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5 max-h-[360px] overflow-y-auto pr-0.5">
+                      {uploadQueue.map((entry, idx) => (
+                        <div
+                          key={entry.localId}
+                          className={`relative rounded-xl overflow-hidden border bg-ivory ${
+                            entry.status === "error"
+                              ? "border-maroon-700 ring-1 ring-maroon-700/40"
+                              : entry.status === "success"
+                                ? "border-emerald-400"
+                                : "border-sand-border"
+                          }`}
+                        >
+                          <div className="relative aspect-[4/3] bg-cream">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={entry.previewUrl}
+                              alt={entry.file.name}
+                              className="w-full h-full object-cover"
+                            />
+                            {uploadMode === "new" && idx === 0 && (
+                              <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-gold-500 text-maroon-950 text-[10px] font-bold uppercase shadow-xs">
+                                Cover
+                              </span>
+                            )}
+                            {entry.status === "success" && (
+                              <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-semibold">
+                                Done
+                              </span>
+                            )}
+                            {entry.status === "error" && (
+                              <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-maroon-800 text-white text-[10px] font-semibold">
+                                Retry
+                              </span>
+                            )}
+                            {!uploading && entry.status !== "success" && (
+                              <button
+                                type="button"
+                                onClick={() => removeQueueItem(entry.localId)}
+                                aria-label={`Remove ${entry.file.name}`}
+                                className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-maroon-950/75 text-ivory hover:bg-maroon-900 flex items-center justify-center cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="p-2 space-y-1">
+                            <p className="text-[11px] font-medium text-maroon-950 truncate">
+                              {entry.file.name}
+                            </p>
+                            {uploadMode === "new" && idx > 0 && !uploading && (
+                              <button
+                                type="button"
+                                onClick={() => makeQueueItemCover(entry.localId)}
+                                className="text-[10px] font-semibold text-gold-700 hover:text-maroon-900 cursor-pointer"
+                              >
+                                Set as Cover Photo
+                              </button>
+                            )}
+                            {entry.status === "uploading" && (
+                              <div className="w-full h-1.5 rounded-full bg-cream-dark overflow-hidden">
+                                <div
+                                  className="h-full bg-maroon-800 transition-all duration-150"
+                                  style={{ width: `${entry.progress}%` }}
+                                />
+                              </div>
+                            )}
+                            {entry.error && (
+                              <p className="text-[10px] text-maroon-800 leading-snug">
+                                {entry.error}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {fieldErrors.photos && (
+                  <p role="alert" className="text-xs font-medium text-maroon-800">
+                    {fieldErrors.photos}
                   </p>
                 )}
               </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2.5 max-h-[400px] overflow-y-auto pr-0.5">
-                  {uploadQueue.map((entry, idx) => (
-                    <div
-                      key={entry.localId}
-                      className={`rounded-2xl border bg-cream/50 overflow-hidden flex flex-col ${
-                        entry.status === "error"
-                          ? "border-maroon-700/60"
-                          : entry.status === "success"
-                            ? "border-emerald-400"
-                            : "border-sand-border"
-                      }`}
-                    >
-                      <div className="relative aspect-[4/3] bg-cream overflow-hidden">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={entry.previewUrl}
-                          alt={`Selected angle ${idx + 1}`}
-                          className="w-full h-full object-cover"
-                        />
 
-                        {/* Status / Cover badge */}
-                        {entry.status === "success" ? (
-                          <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-semibold shadow-xs">
-                            <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                            Uploaded
-                          </span>
-                        ) : entry.status === "uploading" ? (
-                          <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-maroon-900/90 text-ivory text-[10px] font-semibold shadow-xs">
-                            <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
-                            {entry.progress}%
-                          </span>
-                        ) : entry.status === "error" ? (
-                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-maroon-800 text-ivory text-[10px] font-semibold shadow-xs">
-                            Failed
-                          </span>
-                        ) : uploadMode === "new" && idx === 0 ? (
-                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-gold-500 text-maroon-950 text-[10px] font-semibold shadow-xs">
-                            Cover
-                          </span>
-                        ) : (
-                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-ivory/90 text-maroon-900 text-[10px] font-semibold shadow-xs">
-                            Angle {idx + 1}
-                          </span>
-                        )}
+              {/* Form Fields */}
+              <div className="lg:col-span-7 space-y-4">
+                {uploadMode === "existing" ? (
+                  <div className="space-y-4">
+                    <div>
+                      <label
+                        htmlFor="existing-product-select"
+                        className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
+                      >
+                        Select Existing Product *
+                      </label>
+                      <TomSelectField
+                        id="existing-product-select"
+                        options={existingProductOptions}
+                        value={targetProductId}
+                        onChange={(nextId) => {
+                          setTargetProductId(nextId);
+                          clearFieldError("existingProduct");
+                        }}
+                        placeholder="Choose an existing product manually..."
+                        allowCreate={false}
+                        disabled={uploading}
+                        hasError={Boolean(fieldErrors.existingProduct)}
+                        ariaLabel="Select existing product"
+                      />
+                      {fieldErrors.existingProduct && (
+                        <p
+                          role="alert"
+                          className="mt-1 text-xs font-medium text-maroon-800"
+                        >
+                          {fieldErrors.existingProduct}
+                        </p>
+                      )}
+                    </div>
 
-                        {!uploading && entry.status !== "success" && (
-                          <button
-                            type="button"
-                            onClick={() => removeQueueItem(entry.localId)}
-                            aria-label={`Remove ${entry.file.name}`}
-                            className="absolute top-2 right-2 w-6 h-6 rounded-full bg-ivory/90 hover:bg-ivory text-maroon-900 flex items-center justify-center shadow-xs cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        )}
-
-                        {!uploading &&
-                          uploadMode === "new" &&
-                          idx > 0 &&
-                          entry.status === "pending" && (
-                            <button
-                              type="button"
-                              onClick={() => makeQueueItemCover(entry.localId)}
-                              className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-maroon-950/80 hover:bg-maroon-900 text-ivory text-[10px] font-medium cursor-pointer"
-                            >
-                              Set Cover
-                            </button>
-                          )}
-
-                        {entry.status === "uploading" && (
-                          <div className="absolute inset-x-0 bottom-0 h-1.5 bg-cream-dark">
-                            <div
-                              className="h-full bg-gradient-to-r from-gold-500 to-maroon-800 transition-all duration-150"
-                              style={{ width: `${entry.progress}%` }}
+                    {selectedExistingProduct && (
+                      <div className="p-4 rounded-2xl bg-cream/80 border border-sand-border space-y-2">
+                        <div className="flex items-center gap-3">
+                          <div className="relative w-16 h-12 rounded-lg overflow-hidden shrink-0 border border-sand-border">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={
+                                selectedExistingProduct.imageUrl ||
+                                selectedExistingProduct.image
+                              }
+                              alt={selectedExistingProduct.name}
+                              className="w-full h-full object-cover"
                             />
                           </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-maroon-950 truncate">
+                              {selectedExistingProduct.name}
+                            </p>
+                            <p className="text-xs text-ink-muted">
+                              {selectedExistingProduct.mainCollection} •{" "}
+                              {selectedExistingProduct.category} • Currently{" "}
+                              {selectedExistingProduct.images?.length || 1} photo(s)
+                            </p>
+                          </div>
+                        </div>
+                        <p className="text-xs text-ink-muted">
+                          New photos uploaded here will join this exact product card
+                          and rotate in its photo viewer and the homepage slider.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    {/* Dynamic Main Collection Selection (no default pre-selected) */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
+                          Main Collection *
+                        </label>
+                        {!selectedCollectionId && (
+                          <span className="text-[11px] text-ink-muted">
+                            Choose manually
+                          </span>
+                        )}
+                      </div>
+                      {collections.length === 0 ? (
+                        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
+                          No collections exist yet. Open{" "}
+                          <button
+                            type="button"
+                            onClick={() => setStudioTab("collections")}
+                            className="underline font-semibold cursor-pointer"
+                          >
+                            Manage Collections
+                          </button>{" "}
+                          to create one first.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {collections.map((col) => {
+                            const isActive =
+                              selectedCollectionId === col.collectionId;
+                            return (
+                              <button
+                                key={col.collectionId}
+                                type="button"
+                                disabled={uploading}
+                                onClick={() =>
+                                  handleMainCollectionSwitch(col.collectionId)
+                                }
+                                className={`px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer truncate ${
+                                  isActive
+                                    ? "bg-maroon-800 text-ivory border-maroon-800 shadow-xs"
+                                    : fieldErrors.mainCollection
+                                      ? "bg-blush-50/60 text-maroon-900 border-maroon-700/60 hover:border-maroon-800"
+                                      : "bg-cream/60 text-maroon-900 border-sand-border hover:border-gold-500"
+                                }`}
+                              >
+                                {col.shortLabel || col.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {fieldErrors.mainCollection && (
+                        <p
+                          role="alert"
+                          className="text-xs font-medium text-maroon-800"
+                        >
+                          {fieldErrors.mainCollection}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                      <div>
+                        <label
+                          htmlFor="design-name"
+                          className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
+                        >
+                          Product / Design Name *
+                        </label>
+                        <input
+                          id="design-name"
+                          type="text"
+                          value={designName}
+                          onChange={(e) => {
+                            setDesignName(e.target.value);
+                            clearFieldError("name");
+                          }}
+                          aria-invalid={fieldErrors.name ? "true" : undefined}
+                          placeholder={
+                            selectedCollection?.usesClothType
+                              ? `e.g., Festive ${selectedCollection.name} Design`
+                              : "e.g., Bridal Thambulam Design 01"
+                          }
+                          className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
+                            fieldErrors.name
+                              ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                              : "border-sand-border"
+                          }`}
+                        />
+                        {fieldErrors.name && (
+                          <p
+                            role="alert"
+                            className="mt-1 text-xs font-medium text-maroon-800"
+                          >
+                            {fieldErrors.name}
+                          </p>
                         )}
                       </div>
 
-                      <div className="px-2 py-1.5 bg-ivory">
-                        <p className="text-[11px] text-ink-muted truncate">
-                          {entry.file.name}
-                        </p>
-                        {entry.error && (
-                          <p className="text-[10px] text-maroon-800 leading-tight mt-0.5">
-                            {entry.error}
+                      <div>
+                        <label
+                          htmlFor="design-price"
+                          className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
+                        >
+                          Price *
+                        </label>
+                        <input
+                          id="design-price"
+                          type="text"
+                          value={price}
+                          onChange={(e) => {
+                            setPrice(e.target.value);
+                            clearFieldError("price");
+                          }}
+                          aria-invalid={fieldErrors.price ? "true" : undefined}
+                          placeholder="e.g., ₹2,400 or Price on Request"
+                          className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
+                            fieldErrors.price
+                              ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                              : "border-sand-border"
+                          }`}
+                        />
+                        {fieldErrors.price && (
+                          <p
+                            role="alert"
+                            className="mt-1 text-xs font-medium text-maroon-800"
+                          >
+                            {fieldErrors.price}
                           </p>
                         )}
                       </div>
                     </div>
-                  ))}
-                </div>
 
-                {!uploading && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      appendNextSelectRef.current = true;
-                      fileInputRef.current?.click();
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-dashed border-gold-400 hover:border-gold-600 bg-cream/50 hover:bg-cream text-xs font-semibold text-maroon-900 transition-colors cursor-pointer"
-                  >
-                    <ImagePlus className="w-3.5 h-3.5 text-gold-700" aria-hidden="true" />
-                    <span>Add More Angle Photos</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) =>
-                handleFilesSelection(e.target.files, {
-                  append: appendNextSelectRef.current,
-                })
-              }
-              className="sr-only"
-              aria-label="Choose one or more image files for this product"
-            />
-            {fieldErrors.photos && (
-              <p role="alert" className="text-xs font-medium text-maroon-800">
-                {fieldErrors.photos}
-              </p>
-            )}
-          </div>
-
-          {/* Right: Either New Product Metadata OR Existing Product Picker */}
-          <div className="lg:col-span-7 space-y-4">
-            {uploadMode === "existing" ? (
-              <div className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="existing-product-select"
-                    className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
-                  >
-                    Select Existing Product *
-                  </label>
-                  <select
-                    id="existing-product-select"
-                    disabled={uploading || cloudItems.length === 0}
-                    value={targetProductId}
-                    onChange={(e) => {
-                      setTargetProductId(e.target.value);
-                      clearFieldError("existingProduct");
-                    }}
-                    aria-invalid={fieldErrors.existingProduct ? "true" : undefined}
-                    className={`w-full px-4 py-3 rounded-xl bg-cream/70 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
-                      fieldErrors.existingProduct
-                        ? "border-maroon-800 ring-2 ring-maroon-800/15"
-                        : "border-sand-border"
-                    }`}
-                  >
-                    <option value="">Choose an existing product manually...</option>
-                    {cloudItems.map((item) => {
-                      const pid = item.productId || item.id;
-                      const count = item.images?.length || 1;
-                      return (
-                        <option key={pid} value={pid}>
-                          {item.name} — {item.mainCollection} ({item.category} ·{" "}
-                          {count} {count === 1 ? "photo" : "photos"})
-                        </option>
-                      );
-                    })}
-                  </select>
-                  {fieldErrors.existingProduct && (
-                    <p role="alert" className="mt-1.5 text-xs font-medium text-maroon-800">
-                      {fieldErrors.existingProduct}
-                    </p>
-                  )}
-                </div>
-
-                {selectedExistingProduct && (
-                  <div className="p-4 rounded-2xl bg-cream/70 border border-sand-border flex items-start gap-4">
-                    <div className="relative w-20 h-16 rounded-xl overflow-hidden bg-ivory border border-sand-border shrink-0">
-                      <GalleryImage
-                        src={
-                          selectedExistingProduct.imageUrl ||
-                          selectedExistingProduct.image
-                        }
-                        alt={selectedExistingProduct.name}
-                        title={selectedExistingProduct.name}
-                        fill
-                        className="object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-ivory border border-sand-border text-maroon-900">
-                          {selectedExistingProduct.mainCollection}
-                        </span>
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-gold-700">
-                          {selectedExistingProduct.category}
-                        </span>
-                      </div>
-                      <p className="font-serif text-lg font-semibold text-maroon-950 truncate">
-                        {selectedExistingProduct.name}
-                      </p>
-                      <p className="text-xs text-ink-muted">
-                        Currently has{" "}
-                        <strong className="text-maroon-900">
-                          {selectedExistingProduct.images?.length || 1}
-                        </strong>{" "}
-                        {(selectedExistingProduct.images?.length || 1) === 1
-                          ? "photo"
-                          : "photos"}
-                        . New photos uploaded here will be grouped inside this
-                        product.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <>
-                {/* Main Collection Selector */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
-                      Main Collection *
-                    </label>
-                    <span className="text-[11px] text-ink-muted">
-                      Choose collection manually
-                    </span>
-                  </div>
-                  <div
-                    className={`grid grid-cols-2 sm:grid-cols-4 gap-2 ${
-                      fieldErrors.mainCollection ? "p-1.5 rounded-2xl border border-maroon-800 bg-blush-50/30" : ""
-                    }`}
-                    role="radiogroup"
-                    aria-label="Select main collection"
-                  >
-                    {COLLECTION_TABS.map((col) => {
-                      const isActive = mainCollection === col.key;
-                      return (
-                        <button
-                          key={col.key}
-                          type="button"
-                          role="radio"
-                          aria-checked={isActive}
+                    {selectedCollection?.usesClothType ? (
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
+                          {activeFieldLabel} *
+                        </label>
+                        <TomSelectField
+                          options={activeClothTypes}
+                          value={clothType}
+                          onChange={(val) => {
+                            setClothType(val);
+                            clearFieldError("clothType");
+                          }}
+                          placeholder={`Choose ${activeFieldLabel.toLowerCase()} manually...`}
+                          allowCreate
                           disabled={uploading}
-                          onClick={() => handleMainCollectionSwitch(col.key)}
-                          className={`px-3 py-2.5 sm:px-4 sm:py-3 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
-                            isActive
-                              ? "bg-maroon-800 text-ivory border-maroon-800 shadow-xs"
-                              : "bg-cream/60 text-maroon-900 border-sand-border hover:border-gold-500"
-                          }`}
-                        >
-                          {col.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {fieldErrors.mainCollection && (
-                    <p role="alert" className="text-xs font-medium text-maroon-800">
-                      {fieldErrors.mainCollection}
-                    </p>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label
-                      htmlFor="design-name"
-                      className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
-                    >
-                      Product / Design Name *
-                    </label>
-                    <input
-                      id="design-name"
-                      type="text"
-                      value={designName}
-                      onChange={(e) => {
-                        setDesignName(e.target.value);
-                        clearFieldError("name");
-                      }}
-                      aria-invalid={fieldErrors.name ? "true" : undefined}
-                      placeholder={
-                        mainCollection === MAIN_COLLECTION_KEYS.JEWELLERY
-                          ? "e.g., Antique Lakshmi Kasu Haram"
-                          : mainCollection === MAIN_COLLECTION_KEYS.SAREES
-                            ? "e.g., Royal Mysore Silk Bridal Saree"
-                            : mainCollection === MAIN_COLLECTION_KEYS.KURTA_SETS
-                              ? "e.g., Pure Cotton Festive Kurta Set"
-                              : "e.g., Wedding Thambulam Design 1"
-                      }
-                      className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
-                        fieldErrors.name
-                          ? "border-maroon-800 ring-2 ring-maroon-800/15"
-                          : "border-sand-border"
-                      }`}
-                    />
-                    {fieldErrors.name && (
-                      <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
-                        {fieldErrors.name}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="design-price"
-                      className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
-                    >
-                      Price *
-                    </label>
-                    <input
-                      id="design-price"
-                      type="text"
-                      value={price}
-                      onChange={(e) => {
-                        setPrice(e.target.value);
-                        clearFieldError("price");
-                      }}
-                      aria-invalid={fieldErrors.price ? "true" : undefined}
-                      placeholder={
-                        mainCollection === MAIN_COLLECTION_KEYS.JEWELLERY
-                          ? "e.g., ₹4,850"
-                          : mainCollection === MAIN_COLLECTION_KEYS.SAREES
-                            ? "e.g., ₹6,500"
-                            : mainCollection === MAIN_COLLECTION_KEYS.KURTA_SETS
-                              ? "e.g., ₹2,450"
-                              : "e.g., ₹1,350 / set"
-                      }
-                      className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
-                        fieldErrors.price
-                          ? "border-maroon-800 ring-2 ring-maroon-800/15"
-                          : "border-sand-border"
-                      }`}
-                    />
-                    {fieldErrors.price && (
-                      <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
-                        {fieldErrors.price}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Cloth Type for Sarees & Kurta Sets; Subcategory for Thambulam & Antique Jewellery */}
-                {requiresClothType(mainCollection) ? (
-                  <div key="cloth-type-field" className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="design-cloth-type"
-                        className="block text-xs font-semibold uppercase tracking-wider text-maroon-900"
-                      >
-                        Cloth Type *
-                      </label>
-                      <span className="text-[11px] text-ink-muted">
-                        Choose cloth / fabric type manually
-                      </span>
-                    </div>
-
-                    <TomSelectField
-                      id="design-cloth-type"
-                      options={activeClothTypes}
-                      value={clothType}
-                      onChange={(nextCloth) => {
-                        setClothType(nextCloth);
-                        clearFieldError("clothType");
-                      }}
-                      placeholder="Choose cloth type (e.g., Pure Cotton, Mysore Silk)..."
-                      allowCreate
-                      createLabel="cloth type"
-                      disabled={uploading}
-                      hasError={Boolean(fieldErrors.clothType)}
-                      ariaLabel="Select or enter cloth type"
-                    />
-                    {fieldErrors.clothType && (
-                      <p role="alert" className="text-xs font-medium text-maroon-800">
-                        {fieldErrors.clothType}
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <div key="subcategory-field" className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="design-category"
-                        className="block text-xs font-semibold uppercase tracking-wider text-maroon-900"
-                      >
-                        Subcategory *
-                      </label>
-                      <span className="text-[11px] text-ink-muted">
-                        {mainCollection
-                          ? "Choose manually or type a new subcategory"
-                          : "Select a Main Collection first"}
-                      </span>
-                    </div>
-
-                    <TomSelectField
-                      id="design-category"
-                      options={activeSubcategories}
-                      value={selectedCategory}
-                      onChange={(nextCat) => {
-                        setSelectedCategory(nextCat);
-                        clearFieldError("category");
-                      }}
-                      placeholder={
-                        mainCollection
-                          ? "Choose subcategory manually..."
-                          : "Select a Main Collection first..."
-                      }
-                      allowCreate={Boolean(mainCollection)}
-                      disabled={uploading || !mainCollection}
-                      hasError={Boolean(fieldErrors.category)}
-                      ariaLabel="Select or create subcategory"
-                    />
-                    {fieldErrors.category && (
-                      <p role="alert" className="text-xs font-medium text-maroon-800">
-                        {fieldErrors.category}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-                  <div>
-                    <label
-                      htmlFor="design-tag"
-                      className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
-                    >
-                      Badge Tag *
-                    </label>
-                    <input
-                      id="design-tag"
-                      type="text"
-                      value={tag}
-                      onChange={(e) => {
-                        setTag(e.target.value);
-                        clearFieldError("tag");
-                      }}
-                      aria-invalid={fieldErrors.tag ? "true" : undefined}
-                      placeholder="e.g., New Arrival, Pure Cotton, Bridal Classic"
-                      className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
-                        fieldErrors.tag
-                          ? "border-maroon-800 ring-2 ring-maroon-800/15"
-                          : "border-sand-border"
-                      }`}
-                    />
-                    {fieldErrors.tag && (
-                      <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
-                        {fieldErrors.tag}
-                      </p>
-                    )}
-                  </div>
-
-                  <label className="flex items-center gap-2.5 pt-2 sm:pt-8 text-sm text-maroon-900 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={featured}
-                      onChange={(e) => setFeatured(e.target.checked)}
-                      className="w-4 h-4 accent-maroon-800 rounded"
-                    />
-                    <span>Feature on Home Page</span>
-                  </label>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="design-description"
-                    className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
-                  >
-                    Description *
-                  </label>
-                  <textarea
-                    id="design-description"
-                    rows={3}
-                    value={description}
-                    onChange={(e) => {
-                      setDescription(e.target.value);
-                      clearFieldError("description");
-                    }}
-                    aria-invalid={fieldErrors.description ? "true" : undefined}
-                    placeholder={
-                      mainCollection === MAIN_COLLECTION_KEYS.JEWELLERY
-                        ? "Describe finish, Kemp stones, Lakshmi/temple motifs, or matching set pieces..."
-                        : mainCollection === MAIN_COLLECTION_KEYS.SAREES
-                          ? "Describe silk or cotton weave, zari border, pallu work, blouse piece, and drape..."
-                          : mainCollection === MAIN_COLLECTION_KEYS.KURTA_SETS
-                            ? "Describe cloth fabric, embroidery, dupatta style, sizes, and festive details..."
-                            : "Describe flowers, tray finish, Mysore Silk details, or Bagina/return gift items..."
-                    }
-                    className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
-                      fieldErrors.description
-                        ? "border-maroon-800 ring-2 ring-maroon-800/15"
-                        : "border-sand-border"
-                    }`}
-                  />
-                  {fieldErrors.description && (
-                    <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
-                      {fieldErrors.description}
-                    </p>
-                  )}
-                </div>
-              </>
-            )}
-
-            {/* Overall Batch / Single Progress Bar */}
-            {uploading && uploadSummary && (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-medium text-maroon-900">
-                  <span>
-                    {uploadSummary.total > 1
-                      ? `Uploading photo ${Math.min(uploadSummary.current + 1, uploadSummary.total)} of ${uploadSummary.total} to Cloudinary...`
-                      : "Uploading to Cloudinary..."}
-                  </span>
-                  <span>
-                    {uploadSummary.total > 1
-                      ? `${uploadSummary.current}/${uploadSummary.total}`
-                      : `${uploadQueue[0]?.progress ?? 0}%`}
-                  </span>
-                </div>
-                <div className="w-full h-2.5 rounded-full bg-cream-dark overflow-hidden border border-sand-border">
-                  <div
-                    className="h-full bg-gradient-to-r from-gold-500 to-maroon-800 transition-all duration-200"
-                    style={{
-                      width: `${
-                        uploadSummary.total > 1
-                          ? Math.max(
-                              5,
-                              Math.round(
-                                (uploadSummary.current / uploadSummary.total) * 100
-                              )
-                            )
-                          : (uploadQueue[0]?.progress ?? 0)
-                      }%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="pt-1 flex flex-wrap items-center gap-3">
-              <button
-                type="submit"
-                disabled={uploading || !cloudStatus.configured}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-ivory text-sm font-semibold shadow-sm transition-all cursor-pointer"
-              >
-                {uploading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>Uploading...</span>
-                  </>
-                ) : (
-                  <>
-                    <Upload className="w-4 h-4 text-gold-300" aria-hidden="true" />
-                    <span>
-                      {uploadMode === "existing"
-                        ? pendingUploadCount > 1
-                          ? `Add ${pendingUploadCount} Photos to Product`
-                          : "Add Photo to Product"
-                        : pendingUploadCount > 1
-                          ? `Create Product (${pendingUploadCount} Photos)`
-                          : "Upload & Publish"}
-                    </span>
-                  </>
-                )}
-              </button>
-
-              {uploadQueue.length > 0 && !uploading && (
-                <button
-                  type="button"
-                  onClick={resetUploadForm}
-                  className="px-4 py-2.5 rounded-full border border-sand-border bg-cream hover:bg-cream-dark text-xs font-medium text-ink-muted cursor-pointer"
-                >
-                  Clear Photos
-                </button>
-              )}
-            </div>
-          </div>
-        </form>
-      </div>
-
-      {/* Manage Uploaded Cloud Products */}
-      <div className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="font-serif text-2xl font-semibold text-maroon-950">
-              Uploaded Cloud Products ({filteredCloudItems.length})
-            </h2>
-            <p className="text-xs sm:text-sm text-ink-muted">
-              Each card represents one grouped product. Add extra angle photos,
-              edit details, or delete products anytime.
-            </p>
-          </div>
-
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl sm:rounded-full bg-cream border border-sand-border self-start sm:self-auto max-w-full">
-            {["All", ...VALID_MAIN_COLLECTIONS].map(
-              (colKey) => {
-                const isSelected = cloudFilter === colKey;
-                return (
-                  <button
-                    key={colKey}
-                    type="button"
-                    onClick={() => setCloudFilter(colKey)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                      isSelected
-                        ? "bg-maroon-800 text-ivory"
-                        : "text-ink-muted hover:text-maroon-900"
-                    }`}
-                  >
-                    {colKey}
-                  </button>
-                );
-              }
-            )}
-          </div>
-        </div>
-
-        {filteredCloudItems.length === 0 ? (
-          <div className="py-12 px-6 text-center rounded-3xl bg-cream/60 border border-sand-border">
-            <p className="font-serif text-xl font-semibold text-maroon-900">
-              No Uploaded Products{" "}
-              {cloudFilter !== "All" ? `in ${cloudFilter}` : "Yet"}
-            </p>
-            <p className="mt-1.5 text-sm text-ink-muted max-w-md mx-auto">
-              Use the form above to upload one or multiple photos under a
-              Thambulam, Antique Jewellery, Sarees, or Kurta Sets product.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredCloudItems.map((item) => {
-              const photoCount = item.images?.length || 1;
-              return (
-                <div
-                  key={item.productId || item.id}
-                  className="flex flex-col bg-ivory rounded-2xl border border-sand-border overflow-hidden shadow-xs"
-                >
-                  <div className="relative aspect-[4/3] bg-cream overflow-hidden">
-                    <GalleryImage
-                      src={item.imageUrl || item.image}
-                      alt={item.alt || item.name}
-                      title={item.name}
-                      fill
-                      className="object-cover"
-                    />
-                    <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2">
-                      {item.tag && (
-                        <span className="px-2.5 py-1 rounded-full bg-ivory/95 border border-gold-300/70 text-[10px] font-semibold uppercase tracking-wider text-maroon-900">
-                          {item.tag}
-                        </span>
-                      )}
-                      <div className="flex items-center gap-1.5 ml-auto">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-maroon-950/80 text-ivory text-[10px] font-semibold">
-                          <Images className="w-3 h-3 text-gold-300" aria-hidden="true" />
-                          {photoCount} {photoCount === 1 ? "Photo" : "Photos"}
-                        </span>
-                        {item.featured && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-gold-500 text-maroon-950 text-[10px] font-semibold uppercase tracking-wider shadow-xs">
-                            <Star className="w-3 h-3 fill-current" aria-hidden="true" />
-                          </span>
+                          hasError={Boolean(fieldErrors.clothType)}
+                          ariaLabel={`Select or create ${activeFieldLabel.toLowerCase()}`}
+                        />
+                        {fieldErrors.clothType && (
+                          <p
+                            role="alert"
+                            className="text-xs font-medium text-maroon-800"
+                          >
+                            {fieldErrors.clothType}
+                          </p>
                         )}
                       </div>
-                    </div>
-                  </div>
-
-                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cream border border-sand-border text-maroon-900">
-                            {item.mainCollection}
-                          </span>
-                          {item.clothType && item.clothType !== item.category && (
-                            <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gold-50 border border-gold-300/70 text-maroon-900">
-                              {item.clothType}
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-xs font-medium text-maroon-900">
-                          {item.price || "Price on Request"}
-                        </span>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
+                          {activeFieldLabel} *
+                        </label>
+                        <TomSelectField
+                          options={activeSubcategories}
+                          value={selectedCategory}
+                          onChange={(val) => {
+                            setSelectedCategory(val);
+                            clearFieldError("category");
+                          }}
+                          placeholder={
+                            selectedCollection
+                              ? "Choose subcategory manually..."
+                              : "Select a Main Collection first..."
+                          }
+                          allowCreate={Boolean(selectedCollection)}
+                          disabled={uploading || !selectedCollection}
+                          hasError={Boolean(fieldErrors.category)}
+                          ariaLabel="Select or create subcategory"
+                        />
+                        {fieldErrors.category && (
+                          <p
+                            role="alert"
+                            className="text-xs font-medium text-maroon-800"
+                          >
+                            {fieldErrors.category}
+                          </p>
+                        )}
                       </div>
-                      <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider text-gold-700">
-                        {item.category}
-                      </p>
-                      <h3 className="mt-1 font-serif text-xl font-semibold text-maroon-950">
-                        {item.name}
-                      </h3>
-                      {item.description && (
-                        <p className="mt-1.5 text-xs text-ink-muted line-clamp-2">
-                          {item.description}
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                      <div>
+                        <label
+                          htmlFor="design-tag"
+                          className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
+                        >
+                          Badge Tag (Optional)
+                        </label>
+                        <input
+                          id="design-tag"
+                          type="text"
+                          value={tag}
+                          onChange={(e) => {
+                            setTag(e.target.value);
+                            clearFieldError("tag");
+                          }}
+                          aria-invalid={fieldErrors.tag ? "true" : undefined}
+                          placeholder="e.g., New Arrival, Pure Cotton, Bridal Classic"
+                          className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
+                            fieldErrors.tag
+                              ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                              : "border-sand-border"
+                          }`}
+                        />
+                        {fieldErrors.tag && (
+                          <p
+                            role="alert"
+                            className="mt-1 text-xs font-medium text-maroon-800"
+                          >
+                            {fieldErrors.tag}
+                          </p>
+                        )}
+                      </div>
+
+                      <label className="flex items-center gap-2.5 pt-2 sm:pt-8 text-sm text-maroon-900 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={featured}
+                          onChange={(e) => setFeatured(e.target.checked)}
+                          className="w-4 h-4 accent-maroon-800 rounded"
+                        />
+                        <span>Feature on Home Page</span>
+                      </label>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="design-description"
+                        className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
+                      >
+                        Description (Optional)
+                      </label>
+                      <textarea
+                        id="design-description"
+                        rows={3}
+                        value={description}
+                        onChange={(e) => {
+                          setDescription(e.target.value);
+                          clearFieldError("description");
+                        }}
+                        aria-invalid={fieldErrors.description ? "true" : undefined}
+                        placeholder="Describe craftsmanship, weave, stones, floral details, sizing, or gift items..."
+                        className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20 ${
+                          fieldErrors.description
+                            ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                            : "border-sand-border"
+                        }`}
+                      />
+                      {fieldErrors.description && (
+                        <p
+                          role="alert"
+                          className="mt-1 text-xs font-medium text-maroon-800"
+                        >
+                          {fieldErrors.description}
                         </p>
                       )}
                     </div>
+                  </>
+                )}
 
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => startAddPhotosToProduct(item)}
-                        className="inline-flex items-center justify-center gap-1 px-2.5 py-2.5 rounded-xl border border-sand-border bg-cream hover:bg-gold-50 text-maroon-900 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5 text-gold-700" aria-hidden="true" />
-                        <span>Photos</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(item)}
-                        className="inline-flex items-center justify-center gap-1 px-2.5 py-2.5 rounded-xl border border-gold-500/60 bg-cream hover:bg-gold-50 text-maroon-900 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5 text-gold-700" aria-hidden="true" />
-                        <span>Edit</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(item)}
-                        className="inline-flex items-center justify-center gap-1 px-2.5 py-2.5 rounded-xl border border-maroon-700/30 bg-blush-50 hover:bg-maroon-800 text-maroon-900 hover:text-ivory text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Delete</span>
-                      </button>
+                {/* Overall Batch / Single Progress Bar */}
+                {uploading && uploadSummary && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-medium text-maroon-900">
+                      <span>
+                        {uploadSummary.total > 1
+                          ? `Uploading photo ${Math.min(uploadSummary.current + 1, uploadSummary.total)} of ${uploadSummary.total} to Cloudinary...`
+                          : "Uploading to Cloudinary..."}
+                      </span>
+                      <span>
+                        {uploadSummary.total > 1
+                          ? `${uploadSummary.current}/${uploadSummary.total}`
+                          : `${uploadQueue[0]?.progress ?? 0}%`}
+                      </span>
+                    </div>
+                    <div className="w-full h-2.5 rounded-full bg-cream-dark overflow-hidden border border-sand-border">
+                      <div
+                        className="h-full bg-gradient-to-r from-gold-500 to-maroon-800 transition-all duration-200"
+                        style={{
+                          width: `${
+                            uploadSummary.total > 1
+                              ? Math.max(
+                                  5,
+                                  Math.round(
+                                    (uploadSummary.current / uploadSummary.total) *
+                                      100
+                                  )
+                                )
+                              : (uploadQueue[0]?.progress ?? 0)
+                          }%`,
+                        }}
+                      />
                     </div>
                   </div>
+                )}
+
+                <div className="pt-1 flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={uploading || !cloudStatus.configured}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-maroon-800 hover:bg-maroon-900 disabled:opacity-50 text-ivory text-sm font-semibold shadow-sm transition-all cursor-pointer"
+                  >
+                    {uploading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>Uploading...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-4 h-4 text-gold-300" aria-hidden="true" />
+                        <span>
+                          {uploadMode === "existing"
+                            ? pendingUploadCount > 1
+                              ? `Add ${pendingUploadCount} Photos to Product`
+                              : "Add Photo to Product"
+                            : pendingUploadCount > 1
+                              ? `Create Product (${pendingUploadCount} Photos)`
+                              : "Upload & Publish"}
+                        </span>
+                      </>
+                    )}
+                  </button>
+
+                  {uploadQueue.length > 0 && !uploading && (
+                    <button
+                      type="button"
+                      onClick={resetUploadForm}
+                      className="px-4 py-2.5 rounded-full border border-sand-border bg-cream hover:bg-cream-dark text-xs font-medium text-ink-muted cursor-pointer"
+                    >
+                      Clear Photos
+                    </button>
+                  )}
                 </div>
-              );
-            })}
+              </div>
+            </form>
           </div>
-        )}
-      </div>
+
+          {/* Manage Uploaded Cloud Products */}
+          <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="font-serif text-2xl font-semibold text-maroon-950">
+                  {cloudFilter === "archived"
+                    ? `Archived Products (${archivedItems.length})`
+                    : `Uploaded Cloud Products (${filteredCloudItems.length})`}
+                </h2>
+                <p className="text-xs sm:text-sm text-ink-muted">
+                  {cloudFilter === "archived"
+                    ? "Archived products are hidden from visitors but retain all photos & details. Click Restore to assign to an active collection."
+                    : "Each card represents one grouped product. Add extra angle photos, edit details, or delete products anytime."}
+                </p>
+              </div>
+
+              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl sm:rounded-full bg-cream border border-sand-border self-start sm:self-auto max-w-full">
+                <button
+                  type="button"
+                  onClick={() => setCloudFilter("All")}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    cloudFilter === "All"
+                      ? "bg-maroon-800 text-ivory"
+                      : "text-ink-muted hover:text-maroon-900"
+                  }`}
+                >
+                  All ({cloudItems.length})
+                </button>
+                {collections.map((col) => {
+                  const isSelected = cloudFilter === col.collectionId;
+                  const count = getProductCountForCollection(col.collectionId);
+                  return (
+                    <button
+                      key={col.collectionId}
+                      type="button"
+                      onClick={() => setCloudFilter(col.collectionId)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                        isSelected
+                          ? "bg-maroon-800 text-ivory"
+                          : "text-ink-muted hover:text-maroon-900"
+                      }`}
+                    >
+                      {col.shortLabel || col.name} ({count})
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setCloudFilter("archived")}
+                  className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    cloudFilter === "archived"
+                      ? "bg-maroon-800 text-ivory"
+                      : "text-ink-muted hover:text-maroon-900"
+                  }`}
+                >
+                  <Archive className="w-3 h-3" aria-hidden="true" />
+                  <span>Archived ({archivedItems.length})</span>
+                </button>
+              </div>
+            </div>
+
+            {filteredCloudItems.length === 0 ? (
+              <div className="py-12 px-6 text-center rounded-3xl bg-cream/60 border border-sand-border">
+                <p className="font-serif text-xl font-semibold text-maroon-900">
+                  {cloudFilter === "archived"
+                    ? "No Archived Products"
+                    : cloudFilter === "All"
+                      ? "No Uploaded Products Yet"
+                      : `No Uploaded Products in ${
+                          collections.find((c) => c.collectionId === cloudFilter)
+                            ?.name || "This Collection"
+                        }`}
+                </p>
+                <p className="mt-1.5 text-sm text-ink-muted max-w-md mx-auto">
+                  {cloudFilter === "archived"
+                    ? "When you delete a collection and choose Archive, its products are safely stored here."
+                    : "Use the form above to upload one or multiple photos under any active collection."}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
+                {filteredCloudItems.map((item) => {
+                  const photoCount = item.images?.length || 1;
+                  const isArchivedItem = Boolean(item.archived);
+                  return (
+                    <div
+                      key={item.productId || item.id}
+                      className="flex flex-col bg-ivory rounded-2xl border border-sand-border overflow-hidden shadow-xs min-w-0"
+                    >
+                      <div className="relative aspect-[4/3] bg-cream overflow-hidden">
+                        <GalleryImage
+                          src={item.imageUrl || item.image}
+                          alt={item.alt || item.name}
+                          title={item.name}
+                          fill
+                          className="object-cover"
+                        />
+                        <div className="absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-3 z-20 flex items-center justify-between gap-1">
+                          {item.tag && (
+                            <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-ivory/95 border border-gold-300/70 text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-maroon-900 truncate max-w-[55%]">
+                              {item.tag}
+                            </span>
+                          )}
+                          <div className="flex items-center gap-1 ml-auto shrink-0">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-maroon-950/80 text-ivory text-[9px] sm:text-[10px] font-semibold">
+                              <Images className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-gold-300" aria-hidden="true" />
+                              {photoCount}
+                            </span>
+                            {item.featured && !isArchivedItem && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-full bg-gold-500 text-maroon-950 text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider shadow-xs">
+                                <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-current" aria-hidden="true" />
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="p-2.5 sm:p-5 flex-1 flex flex-col justify-between gap-3 sm:gap-4 min-w-0">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cream border border-sand-border text-maroon-900 truncate">
+                                {item.mainCollection}
+                              </span>
+                              {item.clothType && item.clothType !== item.category && (
+                                <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gold-50 border border-gold-300/70 text-maroon-900 truncate">
+                                  {item.clothType}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] sm:text-xs font-medium text-maroon-900">
+                              {item.price || "Price on Request"}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 sm:mt-2 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-gold-700 truncate">
+                            {item.category}
+                          </p>
+                          <h3 className="mt-0.5 sm:mt-1 font-serif text-base sm:text-xl font-semibold text-maroon-950 leading-snug line-clamp-1">
+                            {item.name}
+                          </h3>
+                          {item.description && (
+                            <p className="mt-1 text-[11px] sm:text-xs text-ink-muted line-clamp-2">
+                              {item.description}
+                            </p>
+                          )}
+                        </div>
+
+                        {isArchivedItem ? (
+                          <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(item)}
+                              className="inline-flex items-center justify-center gap-1 px-2 py-2 sm:px-3 sm:py-2.5 rounded-xl border border-gold-500/60 bg-gold-50 hover:bg-gold-100 text-maroon-900 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gold-700" aria-hidden="true" />
+                              <span>Restore</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(item)}
+                              className="inline-flex items-center justify-center gap-1 px-2 py-2 sm:px-3 sm:py-2.5 rounded-xl border border-maroon-700/30 bg-blush-50 hover:bg-maroon-800 text-maroon-900 hover:text-ivory text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
+                              <span>Delete</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-3 gap-1 sm:gap-2">
+                            <button
+                              type="button"
+                              onClick={() => startAddPhotosToProduct(item)}
+                              className="inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 px-1.5 py-1.5 sm:px-2.5 sm:py-2.5 rounded-xl border border-sand-border bg-cream hover:bg-gold-50 text-maroon-900 text-[10px] sm:text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gold-700" aria-hidden="true" />
+                              <span>Photos</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(item)}
+                              className="inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 px-1.5 py-1.5 sm:px-2.5 sm:py-2.5 rounded-xl border border-gold-500/60 bg-cream hover:bg-gold-50 text-maroon-900 text-[10px] sm:text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gold-700" aria-hidden="true" />
+                              <span>Edit</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(item)}
+                              className="inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 px-1.5 py-1.5 sm:px-2.5 sm:py-2.5 rounded-xl border border-maroon-700/30 bg-blush-50 hover:bg-maroon-800 text-maroon-900 hover:text-ivory text-[10px] sm:text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
+                              <span>Delete</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* CREATE / EDIT COLLECTION MODAL */}
+      {collectionModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-maroon-950/75 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="collection-modal-title"
+          onClick={closeCollectionModal}
+        >
+          <div
+            className="w-full max-w-lg bg-ivory rounded-2xl sm:rounded-3xl border border-gold-300/80 shadow-2xl p-5 sm:p-7 space-y-5 max-h-[92dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-700">
+                  {editingCollection ? "Edit Collection" : "New Collection"}
+                </span>
+                <h3
+                  id="collection-modal-title"
+                  className="font-serif text-2xl font-semibold text-maroon-950"
+                >
+                  {editingCollection
+                    ? `Update "${editingCollection.name}"`
+                    : "Create Dynamic Collection"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={savingCollection}
+                onClick={closeCollectionModal}
+                aria-label="Close collection dialog"
+                className="p-2 rounded-full bg-cream hover:bg-cream-dark text-maroon-900 cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {colErrors.submit && (
+              <div
+                role="alert"
+                className="p-3.5 rounded-xl bg-blush-50 border border-maroon-700/30 text-xs font-medium text-maroon-900"
+              >
+                {colErrors.submit}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveCollection} noValidate className="space-y-4">
+              {/* Separate Cover Image Picker */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
+                  Collection Cover Image * (Required • Separate from product photos)
+                </label>
+                <input
+                  ref={coverInputRef}
+                  id="collection-cover-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => handleCoverFileSelect(e.target.files?.[0])}
+                  className="sr-only"
+                />
+                <div
+                  className={`flex flex-col sm:flex-row items-stretch sm:items-center gap-3 p-3 rounded-2xl bg-cream/60 border ${
+                    colErrors.coverImage
+                      ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                      : "border-sand-border"
+                  }`}
+                >
+                  <div className="relative w-full sm:w-36 aspect-[16/10] rounded-xl overflow-hidden bg-cream border border-sand-border shrink-0">
+                    {colCoverPreview ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={colCoverPreview}
+                        alt="Collection cover preview"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center text-ink-muted text-[11px] px-2 text-center gap-1">
+                        <ImagePlus className="w-4 h-4 text-gold-700/70" aria-hidden="true" />
+                        <span>No image selected</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-1.5">
+                    <label
+                      htmlFor="collection-cover-input"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-ivory hover:bg-gold-50 border border-gold-500/60 text-xs font-semibold text-maroon-900 cursor-pointer"
+                    >
+                      <ImagePlus className="w-3.5 h-3.5 text-gold-700" aria-hidden="true" />
+                      <span>
+                        {colCoverPreview ? "Replace Cover Image" : "Upload Cover Image"}
+                      </span>
+                    </label>
+                    <p className="text-[11px] text-ink-muted">
+                      JPG, PNG, or WebP up to 4 MB. Shown on homepage showcase &amp;
+                      collection headers.
+                    </p>
+                  </div>
+                </div>
+                {colErrors.coverImage && (
+                  <p role="alert" className="text-xs font-medium text-maroon-800">
+                    {colErrors.coverImage}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="col-name"
+                  className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
+                >
+                  Collection Name *
+                </label>
+                <input
+                  id="col-name"
+                  type="text"
+                  value={colName}
+                  onChange={(e) => {
+                    setColName(e.target.value);
+                    clearColError("name");
+                  }}
+                  aria-invalid={colErrors.name ? "true" : undefined}
+                  placeholder="e.g., Brass Lamps, Bridal Hampers, Temple Necklaces"
+                  className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 ${
+                    colErrors.name
+                      ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                      : "border-sand-border"
+                  }`}
+                />
+                {editingCollection && (
+                  <p className="mt-1 text-[11px] text-ink-muted">
+                    Renaming keeps all existing products safely linked to this
+                    collection.
+                  </p>
+                )}
+                {colErrors.name && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                    {colErrors.name}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="col-subtitle"
+                  className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
+                >
+                  Short Subtitle / Tagline (Optional)
+                </label>
+                <input
+                  id="col-subtitle"
+                  type="text"
+                  value={colSubtitle}
+                  onChange={(e) => setColSubtitle(e.target.value)}
+                  placeholder="e.g., Brass • Nakshi • Handcrafted Decor"
+                  className="w-full px-4 py-2.5 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="col-description"
+                  className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
+                >
+                  Description (Optional)
+                </label>
+                <textarea
+                  id="col-description"
+                  rows={3}
+                  value={colDescription}
+                  onChange={(e) => {
+                    setColDescription(e.target.value);
+                    clearColError("description");
+                  }}
+                  aria-invalid={colErrors.description ? "true" : undefined}
+                  placeholder="Describe this collection for your homepage and gallery visitors..."
+                  className={`w-full px-4 py-2.5 rounded-xl bg-cream/60 border text-sm text-ink focus:outline-none focus:border-gold-500 ${
+                    colErrors.description
+                      ? "border-maroon-800 ring-2 ring-maroon-800/15"
+                      : "border-sand-border"
+                  }`}
+                />
+                {colErrors.description && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
+                    {colErrors.description}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
+                  Product Category Label
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={savingCollection}
+                    onClick={() => setColUsesClothType(false)}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      !colUsesClothType
+                        ? "bg-maroon-800 text-ivory border-maroon-800"
+                        : "bg-cream/60 text-maroon-900 border-sand-border"
+                    }`}
+                  >
+                    Subcategory
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingCollection}
+                    onClick={() => setColUsesClothType(true)}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      colUsesClothType
+                        ? "bg-maroon-800 text-ivory border-maroon-800"
+                        : "bg-cream/60 text-maroon-900 border-sand-border"
+                    }`}
+                  >
+                    Cloth Type (Apparel)
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label
+                  htmlFor="col-subcategory-draft"
+                  className="block text-xs font-semibold uppercase tracking-wider text-maroon-900"
+                >
+                  {colUsesClothType ? "Cloth Types" : "Subcategories"} (Optional)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="col-subcategory-draft"
+                    type="text"
+                    value={colSubcategoryDraft}
+                    onChange={(e) => setColSubcategoryDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addSubcategoryChip();
+                      }
+                    }}
+                    placeholder={`Add a ${
+                      colUsesClothType ? "cloth type" : "subcategory"
+                    } and click Add...`}
+                    className="flex-1 min-w-0 px-4 py-2 rounded-xl bg-cream/60 border border-sand-border text-sm text-ink focus:outline-none focus:border-gold-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={addSubcategoryChip}
+                    className="px-4 py-2 rounded-xl bg-gold-50 hover:bg-gold-100 border border-gold-500/60 text-xs font-semibold text-maroon-900 shrink-0 cursor-pointer"
+                  >
+                    Add
+                  </button>
+                </div>
+
+                {colSubcategories.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {colSubcategories.map((sub) => (
+                      <span
+                        key={sub}
+                        className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-full bg-cream border border-sand-border text-xs font-medium text-maroon-900"
+                      >
+                        <span>{sub}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeSubcategoryChip(sub)}
+                          aria-label={`Remove ${sub}`}
+                          className="w-4 h-4 rounded-full hover:bg-maroon-800 hover:text-ivory flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={savingCollection}
+                  onClick={closeCollectionModal}
+                  className="px-5 py-2.5 rounded-full border border-sand-border bg-cream hover:bg-cream-dark text-sm font-medium text-ink cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCollection}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-maroon-800 hover:bg-maroon-900 disabled:opacity-60 text-ivory text-sm font-semibold cursor-pointer"
+                >
+                  {savingCollection ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <span>
+                      {editingCollection ? "Save Collection" : "Create Collection"}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* SAFE DELETE COLLECTION MODAL */}
+      {deleteColTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-maroon-950/75 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-col-modal-title"
+          onClick={() => !deletingCollection && setDeleteColTarget(null)}
+        >
+          <div
+            className="w-full max-w-md bg-ivory rounded-3xl border border-gold-300/80 shadow-2xl p-6 sm:p-7 space-y-5 max-h-[92dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-11 h-11 rounded-full bg-blush-50 border border-maroon-700/30 flex items-center justify-center text-maroon-800 shrink-0">
+                <Trash2 className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3
+                  id="delete-col-modal-title"
+                  className="font-serif text-2xl font-semibold text-maroon-950"
+                >
+                  Delete &ldquo;{deleteColTarget.name}&rdquo;?
+                </h3>
+                <p className="mt-1.5 text-sm text-ink-muted leading-relaxed">
+                  {deleteColActiveCount > 0
+                    ? `This collection currently has ${deleteColActiveCount} active ${
+                        deleteColActiveCount === 1 ? "product" : "products"
+                      }.`
+                    : "This collection currently has no active products."}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-gold-50/70 border border-gold-300/80 text-xs text-maroon-950 leading-relaxed">
+              <strong>Product safety guarantee:</strong> Product images and
+              details are never deleted when removing a collection.
+            </div>
+
+            {deleteColActiveCount > 0 && (
+              <div className="space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-maroon-900">
+                  Choose what happens to existing products *
+                </p>
+
+                {deleteColDestinations.length > 0 && (
+                  <label
+                    className={`block p-3.5 rounded-2xl border cursor-pointer transition-colors ${
+                      deleteColMode === "reassign"
+                        ? "bg-cream border-maroon-800 ring-1 ring-maroon-800/20"
+                        : "bg-cream/40 border-sand-border"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="radio"
+                        name="deleteColMode"
+                        value="reassign"
+                        checked={deleteColMode === "reassign"}
+                        onChange={() => setDeleteColMode("reassign")}
+                        className="accent-maroon-800"
+                      />
+                      <span className="text-sm font-semibold text-maroon-950">
+                        Move products to another collection
+                      </span>
+                    </div>
+                    {deleteColMode === "reassign" && (
+                      <div className="mt-3 pl-6">
+                        <TomSelectField
+                          options={deleteColOptions}
+                          value={deleteColTargetId}
+                          onChange={(nextId) => setDeleteColTargetId(nextId)}
+                          placeholder="Select destination collection..."
+                          allowCreate={false}
+                          disabled={deletingCollection}
+                          ariaLabel="Destination collection"
+                        />
+                      </div>
+                    )}
+                  </label>
+                )}
+
+                <label
+                  className={`block p-3.5 rounded-2xl border cursor-pointer transition-colors ${
+                    deleteColMode === "archive"
+                      ? "bg-cream border-maroon-800 ring-1 ring-maroon-800/20"
+                      : "bg-cream/40 border-sand-border"
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <input
+                      type="radio"
+                      name="deleteColMode"
+                      value="archive"
+                      checked={deleteColMode === "archive"}
+                      onChange={() => setDeleteColMode("archive")}
+                      className="mt-0.5 accent-maroon-800"
+                    />
+                    <div>
+                      <span className="block text-sm font-semibold text-maroon-950">
+                        Archive products safely
+                      </span>
+                      <span className="block text-xs text-ink-muted mt-0.5">
+                        Hide them from the public site while keeping every photo
+                        stored in the Admin Archived tab.
+                      </span>
+                    </div>
+                  </div>
+                </label>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={deletingCollection}
+                onClick={() => setDeleteColTarget(null)}
+                className="px-5 py-2.5 rounded-full border border-sand-border bg-cream hover:bg-cream-dark text-sm font-medium text-ink cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deletingCollection ||
+                  (deleteColActiveCount > 0 &&
+                    deleteColMode === "reassign" &&
+                    !deleteColTargetId)
+                }
+                onClick={confirmDeleteCollection}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-maroon-800 hover:bg-maroon-900 disabled:opacity-60 text-ivory text-sm font-semibold cursor-pointer"
+              >
+                {deletingCollection ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Processing...</span>
+                  </>
+                ) : (
+                  <span>
+                    {deleteColActiveCount === 0
+                      ? "Delete Collection"
+                      : deleteColMode === "reassign"
+                        ? "Reassign & Delete"
+                        : "Archive & Delete"}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Edit Product Modal */}
       {editTarget && (
@@ -2056,13 +3049,15 @@ export default function AdminDashboard({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold-700">
-                  Update Product
+                  {editTarget.archived ? "Restore Archived Product" : "Update Product"}
                 </span>
                 <h3
                   id="edit-modal-title"
                   className="font-serif text-2xl font-semibold text-maroon-950"
                 >
-                  Edit Product &amp; Photos
+                  {editTarget.archived
+                    ? "Assign Collection & Restore"
+                    : "Edit Product & Photos"}
                 </h3>
               </div>
               <button
@@ -2075,6 +3070,14 @@ export default function AdminDashboard({
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
+
+            {editTarget.archived && (
+              <div className="p-3.5 rounded-2xl bg-gold-50/70 border border-gold-300/80 text-xs text-maroon-950 leading-relaxed">
+                This product was previously archived. Choose an active collection
+                below and click <strong>Restore &amp; Publish</strong> to show it
+                live on the website again.
+              </div>
+            )}
 
             {/* Product Angles Strip inside Edit Modal */}
             {editPhotos.length > 0 && (
@@ -2140,16 +3143,16 @@ export default function AdminDashboard({
                 <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
                   Main Collection *
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {COLLECTION_TABS.map((col) => {
-                    const isActive = editCollection === col.key;
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {collections.map((col) => {
+                    const isActive = editCollectionId === col.collectionId;
                     return (
                       <button
-                        key={col.key}
+                        key={col.collectionId}
                         type="button"
                         disabled={savingEdit}
                         onClick={() => {
-                          setEditCollection(col.key);
+                          setEditCollectionId(col.collectionId);
                           setEditCategory("");
                           setEditClothType("");
                           setEditErrors((prev) => {
@@ -2160,13 +3163,13 @@ export default function AdminDashboard({
                             return next;
                           });
                         }}
-                        className={`px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
+                        className={`px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer truncate ${
                           isActive
                             ? "bg-maroon-800 text-ivory border-maroon-800"
                             : "bg-cream/60 text-maroon-900 border-sand-border hover:border-gold-500"
                         }`}
                       >
-                        {col.label}
+                        {col.shortLabel || col.name}
                       </button>
                     );
                   })}
@@ -2207,28 +3210,23 @@ export default function AdminDashboard({
                 )}
               </div>
 
-              {requiresClothType(editCollection) ? (
-                <div key="edit-cloth-type-field">
-                  <label
-                    htmlFor="edit-cloth-type"
-                    className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
-                  >
-                    Cloth Type *
+              {editSelectedCollection?.usesClothType ? (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
+                    {editFieldLabel} *
                   </label>
                   <TomSelectField
-                    id="edit-cloth-type"
                     options={editClothTypes}
                     value={editClothType}
                     onChange={(val) => {
                       setEditClothType(val);
                       clearEditError("clothType");
                     }}
-                    placeholder="Choose cloth type manually..."
+                    placeholder={`Choose ${editFieldLabel.toLowerCase()} manually...`}
                     allowCreate
-                    createLabel="cloth type"
                     disabled={savingEdit}
                     hasError={Boolean(editErrors.clothType)}
-                    ariaLabel="Edit cloth type"
+                    ariaLabel={`Edit ${editFieldLabel.toLowerCase()}`}
                   />
                   {editErrors.clothType && (
                     <p role="alert" className="mt-1 text-xs font-medium text-maroon-800">
@@ -2237,15 +3235,11 @@ export default function AdminDashboard({
                   )}
                 </div>
               ) : (
-                <div key="edit-subcategory-field">
-                  <label
-                    htmlFor="edit-category"
-                    className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
-                  >
-                    Subcategory *
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-maroon-900">
+                    {editFieldLabel} *
                   </label>
                   <TomSelectField
-                    id="edit-category"
                     options={editSubcategories}
                     value={editCategory}
                     onChange={(val) => {
@@ -2253,8 +3247,8 @@ export default function AdminDashboard({
                       clearEditError("category");
                     }}
                     placeholder="Choose subcategory manually..."
-                    allowCreate
-                    disabled={savingEdit}
+                    allowCreate={Boolean(editSelectedCollection)}
+                    disabled={savingEdit || !editSelectedCollection}
                     hasError={Boolean(editErrors.category)}
                     ariaLabel="Edit subcategory"
                   />
@@ -2301,7 +3295,7 @@ export default function AdminDashboard({
                     htmlFor="edit-tag"
                     className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
                   >
-                    Badge Tag *
+                    Badge Tag (Optional)
                   </label>
                   <input
                     id="edit-tag"
@@ -2332,7 +3326,7 @@ export default function AdminDashboard({
                   htmlFor="edit-description"
                   className="block text-xs font-semibold uppercase tracking-wider text-maroon-900 mb-1.5"
                 >
-                  Description *
+                  Description (Optional)
                 </label>
                 <textarea
                   id="edit-description"
@@ -2386,7 +3380,9 @@ export default function AdminDashboard({
                       <span>Saving...</span>
                     </>
                   ) : (
-                    <span>Save Changes</span>
+                    <span>
+                      {editTarget.archived ? "Restore & Publish" : "Save Changes"}
+                    </span>
                   )}
                 </button>
               </div>
@@ -2395,7 +3391,7 @@ export default function AdminDashboard({
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete Product Confirmation Modal */}
       {deleteTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-maroon-950/75 backdrop-blur-xs"
